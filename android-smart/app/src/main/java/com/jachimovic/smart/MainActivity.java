@@ -19,7 +19,36 @@ public class MainActivity extends Activity {
  public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(bgColor);getWindow().setNavigationBarColor(bgColor);android.content.SharedPreferences p=getPreferences(0);autoCo2=p.getBoolean("auto_co2",false);scheduleEnabled=p.getBoolean("schedule_enabled",false);daySpeed=p.getInt("day_speed",2);nightSpeed=p.getInt("night_speed",1);scheduleStart=p.getInt("schedule_start",22*60);scheduleEnd=p.getInt("schedule_end",7*60);login();try{restore();if(!token.isEmpty())work(()->devices());}catch(Exception e){status.setText("Войдите повторно");}}
  @Override protected void onResume(){super.onResume();timer.postDelayed(tick,15000);}
  @Override protected void onPause(){timer.removeCallbacks(tick);super.onPause();}
- Runnable tick=new Runnable(){public void run(){if(readings!=null&&!busy&&!token.isEmpty()){int target=id;TextView view=readings;work(()->{JSONArray a=new JSONArray(req("GET","/devices",null));for(int i=0;i<a.length();i++){JSONObject d=a.getJSONObject(i);if(d.optInt("id")==target){JSONObject c=d.optJSONObject("condition"),st=d.optJSONObject("settings");int desired=scheduleSpeed();if(autoCo2&&c!=null){int ppm=c.optInt("co2_ppm",-1);if(ppm>=1200)desired=Math.max(desired,5);else if(ppm>=1000)desired=Math.max(desired,3);else if(ppm>=800)desired=Math.max(desired,2);}if(desired>=0&&st!=null&&st.optInt("u_fan_speed",-1)!=desired){req("PUT","/devices/"+target+"/params",obj("u_fan_speed",desired));a=new JSONArray(req("GET","/devices",null));for(int j=0;j<a.length();j++)if(a.getJSONObject(j).optInt("id")==target){d=a.getJSONObject(j);break;}}JSONObject fresh=d;runOnUiThread(()->{if(readings==view){device=fresh;settings=fresh.optJSONObject("settings");view.setText(summary(fresh));highlight(fresh);addSample(fresh);status.setText("Облако подключено · обновлено");}});break;}});}timer.postDelayed(this,15000);}};
+ Runnable tick=new Runnable(){public void run(){
+  if(readings!=null&&!busy&&!token.isEmpty()){
+   int target=id;TextView view=readings;
+   work(()->{
+    JSONArray a=new JSONArray(req("GET","/devices",null));
+    for(int i=0;i<a.length();i++){
+     JSONObject d=a.getJSONObject(i);
+     if(d.optInt("id")==target){
+      JSONObject c=d.optJSONObject("condition"),st=d.optJSONObject("settings");
+      int desired=scheduleSpeed();
+      if(autoCo2&&c!=null){
+       int ppm=c.optInt("co2_ppm",-1);
+       if(ppm>=1200)desired=Math.max(desired,5);
+       else if(ppm>=1000)desired=Math.max(desired,3);
+       else if(ppm>=800)desired=Math.max(desired,2);
+      }
+      if(desired>=0&&st!=null&&st.optInt("u_fan_speed",-1)!=desired){
+       req("PUT","/devices/"+target+"/params",obj("u_fan_speed",desired));
+       a=new JSONArray(req("GET","/devices",null));
+       for(int j=0;j<a.length();j++)if(a.getJSONObject(j).optInt("id")==target){d=a.getJSONObject(j);break;}
+      }
+      JSONObject fresh=d;
+      runOnUiThread(()->{if(readings==view){device=fresh;settings=fresh.optJSONObject("settings");view.setText(summary(fresh));highlight(fresh);addSample(fresh);status.setText("Облако подключено · обновлено");}});
+      break;
+     }
+    }
+   });
+  }
+  timer.postDelayed(this,15000);
+ }};
  int scheduleSpeed(){int scheduled=-1;if(scheduleEnabled){java.util.Calendar c=java.util.Calendar.getInstance();int now=c.get(java.util.Calendar.HOUR_OF_DAY)*60+c.get(java.util.Calendar.MINUTE);boolean active=scheduleStart>scheduleEnd?(now>=scheduleStart||now<scheduleEnd):(now>=scheduleStart&&now<scheduleEnd);scheduled=Math.max(0,(active?nightSpeed:daySpeed)-1);}return autoCo2?Math.max(1,scheduled):scheduled;}
  void addSample(JSONObject d){JSONObject c=d.optJSONObject("condition");if(c==null)return;double h=c.optDouble("hum_room",Double.NaN),co=c.optDouble("co2_ppm",Double.NaN);if(!Double.isNaN(h))addHistory(humidityHistory,(float)h);if(!Double.isNaN(co))addHistory(co2History,(float)co);if(humidityChart!=null)humidityChart.invalidate();if(co2Chart!=null)co2Chart.invalidate();}
  void addHistory(java.util.ArrayList<Float> values,float value){values.add(value);if(values.size()>48)values.remove(0);}
