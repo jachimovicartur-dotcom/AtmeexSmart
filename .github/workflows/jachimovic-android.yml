@@ -17,8 +17,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle -p android-smart :app:assembleDebug
+      - run: gradle -p android-smart :app:assembleRelease
+      - name: Prepare unsigned APK and Android signing tools
+        run: |
+          mkdir -p signing-input
+          cp android-smart/app/build/outputs/apk/release/app-release-unsigned.apk signing-input/
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -1)"
+          test -f "$signer"
+          cp "$signer" signing-input/
       - uses: actions/upload-artifact@v4
         with:
-          name: JachimovicSmart
-          path: android-smart/app/build/outputs/apk/debug/app-debug.apk
+          name: JachimovicSmartUnsigned
+          path: signing-input/
+          if-no-files-found: error

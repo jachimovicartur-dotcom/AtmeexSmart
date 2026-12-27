@@ -27,7 +27,7 @@ public class AutomationService extends Service {
  private Notification notice(String text){
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,AutomationService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  return new Notification.Builder(this,CHANNEL).setShowWhen(true).setWhen(System.currentTimeMillis()).setSmallIcon(android.R.drawable.ic_menu_manage).setContentTitle("Jachimovič Smart · AIRNANNY").setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"Остановить",stop).build()).build();
+  return new Notification.Builder(this,CHANNEL).setShowWhen(true).setWhen(System.currentTimeMillis()).setSmallIcon(R.drawable.ic_status).setContentTitle("Jachimovič Smart · AIRNANNY").setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"Остановить",stop).build()).build();
  }
  private void publish(String text){
   if(stopping)return;
