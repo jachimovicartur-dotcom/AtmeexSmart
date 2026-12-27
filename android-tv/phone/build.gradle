@@ -2,7 +2,8 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.jachimovic.tv'
  compileSdk 35
- defaultConfig { applicationId 'com.jachimovic.tv.phone'; minSdk 26; targetSdk 34; versionCode 102; versionName '1.0.2-test' }
+ defaultConfig { applicationId 'com.jachimovic.tv.phone'; minSdk 26; targetSdk 34; versionCode 110; versionName '1.1-test' }
  sourceSets { main.java.srcDirs += '../shared' }
 }
+
 
