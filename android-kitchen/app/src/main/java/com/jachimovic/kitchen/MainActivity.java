@@ -13,7 +13,7 @@ public final class MainActivity extends Activity {
  }
  public final class Store {
   @JavascriptInterface public String load(){return getSharedPreferences("kitchen",MODE_PRIVATE).getString("favorites","[]");}
-  @JavascriptInterface public void save(String data){if(data!=null&&data.length()<2048){try{org.json.JSONArray a=new org.json.JSONArray(data);if(a.length()<=24)getSharedPreferences("kitchen",MODE_PRIVATE).edit().putString("favorites",data).apply();}catch(Exception ignored){}}}
+  @JavascriptInterface public void save(String data){if(data!=null&&data.length()<32768){try{org.json.JSONArray a=new org.json.JSONArray(data);if(a.length()<=1000)getSharedPreferences("kitchen",MODE_PRIVATE).edit().putString("favorites",data).apply();}catch(Exception ignored){}}}
  }
  @Override public void onBackPressed(){if(web==null){super.onBackPressed();return;}web.evaluateJavascript("typeof backToList==='function' && backToList()",value->{if(!"true".equals(value))MainActivity.super.onBackPressed();});}
  @Override protected void onDestroy(){if(web!=null){web.removeJavascriptInterface("KitchenStore");web.destroy();web=null;}super.onDestroy();}

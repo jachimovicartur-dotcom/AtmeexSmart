@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.jachimovic.kitchen'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.kitchen'; minSdk 26; targetSdk 34; versionCode 100; versionName '1.0' } }
+android { namespace 'com.jachimovic.kitchen'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.kitchen'; minSdk 26; targetSdk 34; versionCode 110; versionName '1.1' } }
