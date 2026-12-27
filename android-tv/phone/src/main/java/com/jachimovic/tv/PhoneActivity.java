@@ -1,9 +1,9 @@
 package com.jachimovic.tv;
 import android.app.*;import android.content.*;import android.graphics.Color;import android.media.projection.*;import android.net.Uri;import android.os.*;import android.text.InputType;import android.view.*;import android.widget.*;import java.io.*;import java.util.concurrent.*;
 public class PhoneActivity extends Activity{
- LinearLayout root;EditText ip,code;TextView status;final ExecutorService worker=Executors.newSingleThreadExecutor();boolean busy=false;static final int PROJECT=22,FILE=23;
+ LinearLayout root;EditText ip,code;TextView status;final ExecutorService worker=Executors.newSingleThreadExecutor();boolean busy=false; LocalInstaller installer; AlertDialog installDialog;static final int PROJECT=22,FILE=23;
  @Override public void onCreate(Bundle s){super.onCreate(s);ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(22,22,22,32);root.setBackgroundColor(0xff0a1528);scroll.addView(root);setContentView(scroll);title("JACHIMOVIČ  /  TV",29);title("REMOTE  •  1.0 TEST",13);
- title("Подключение",21);ip=field("IP телевизора",getPreferences(0).getString("ip","192.168.0.103"));ip.setInputType(InputType.TYPE_CLASS_PHONE);
+ button("Установить приёмник на ТВ по Wi-Fi",this::installReceiver);title("Подключение",21);ip=field("IP телевизора",getPreferences(0).getString("ip","192.168.0.103"));ip.setInputType(InputType.TYPE_CLASS_PHONE);
  code=field("20 знаков кода с ТВ",getPreferences(0).getString("code",""));code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
  button("Подключить / проверить",()->cmd("PING"));status=title("Открой приёмник на телевизоре, запусти его и введи код.",15);
  title("Пульт",22);row(new String[]{"Домой","Назад","▶ / ⏸"},new String[]{"HOME","BACK","PLAY"});
@@ -27,5 +27,13 @@ public class PhoneActivity extends Activity{
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null)return;if(r==PROJECT&&validate()){Intent i=new Intent(this,MirrorService.class).putExtra("grant",data).putExtra("result",result).putExtra("ip",addr()).putExtra("code",token());startForegroundService(i);setStatus("Запуск трансляции. Приёмник должен быть открыт. Остановить можно в уведомлении.");}
  if(r==FILE&&data.getData()!=null&&validate())sendFile(data.getData());}
  void sendFile(Uri uri){String type=getContentResolver().getType(uri);if(type==null||!type.matches("(image|video|audio)/[A-Za-z0-9.+_-]{1,80}")){setStatus("Выбери фото, видео или аудиофайл");return;}String a=addr(),c=token();setStatus("Передача файла (до 100 МБ)…");worker.execute(()->{try(Link l=Link.connect(a,c);InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();l.writeText("MEDIA "+type);String ack=l.readText();if(!ack.equals("OK")){setStatus(ack);return;}byte[] b=new byte[65536];int n;long total=0;while((n=in.read(b))!=-1){if(n==0)continue;total+=n;if(total>100L*1024*1024)throw new IOException("Файл больше 100 МБ");l.write(java.util.Arrays.copyOf(b,n));}l.write(new byte[0]);setStatus(l.readText());}catch(Exception e){setStatus("Передача не завершена: "+(e.getMessage()==null?"проверь ТВ и Wi-Fi":e.getMessage()));}});}
- @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+ void installReceiver(){
+ stopInstaller();try{LocalInstaller share=new LocalInstaller(this,addr());installer=share;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);TextView t=new TextView(this);t.setTextSize(20);t.setTextColor(Color.WHITE);t.setPadding(20,18,20,18);t.setText("Открой браузер на телевизоре. Введи этот адрес:\n\n"+share.url()+"\n\nОткрывай только этот локальный адрес. Файл подписан. Телефон и ТВ должны быть в одной домашней сети. Доступ 5 минут, только с IP телевизора. Не закрывай окно.");t.setTextIsSelectable(true);
+ installDialog=new AlertDialog.Builder(this).setTitle("Установка без флешки").setView(t).setPositiveButton("Закрыть",null).create();
+ installDialog.setOnDismissListener(d->stopInstaller());installDialog.show();share.start(()->runOnUiThread(()->{if(installer==share){t.append("\n\nФайл отправлен. На телевизоре открой загрузку APK и подтверди установку.");}}),()->runOnUiThread(()->{if(installer==share){t.append("\n\nСсылка закрыта. Для новой ссылки открой эту кнопку снова.");getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);installer=null;}}));
+ }catch(Exception e){setStatus("Установка: "+e.getMessage());}}
+ void stopInstaller(){LocalInstaller s=installer;installer=null;if(s!=null)try{s.close();}catch(Exception ignored){}getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+ @Override protected void onStop(){stopInstaller();if(installDialog!=null&&installDialog.isShowing())installDialog.dismiss();super.onStop();}
+ @Override protected void onDestroy(){stopInstaller();worker.shutdownNow();super.onDestroy();}
 }
+
