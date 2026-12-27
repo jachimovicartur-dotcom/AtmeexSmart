@@ -9,16 +9,33 @@ import java.util.concurrent.*;
 /** User-started foreground automation. Manual control stays in the activity. */
 public class AutomationService extends Service {
  static final String STOP="com.jachimovic.smart.STOP_AUTOMATION";
- static final String CHANNEL="smart_automation";
+ static final String CHANNEL="smart_automation", ALERTS="smart_co2_alerts";
  static final int NOTICE=5301;
  static final long COOLDOWN=60_000L;
  private ScheduledExecutorService executor;
  private PowerManager.WakeLock wakeLock;
  private volatile boolean stopping;
- private int pendingSpeed=-1,samples=0,lastDevice=-1;
+ private int pendingSpeed=-1,samples=0,lastDevice=-1,highSamples=0;
  private String lastMode="";
  private android.content.SharedPreferences prefs(){return CloudApi.prefs(this);}
- static boolean enabled(android.content.SharedPreferences p){return p.contains("session")&&p.getInt("automation_device_id",-1)>=0&&(p.getBoolean("auto_co2",false)^p.getBoolean("schedule_enabled",false));}
+ static boolean enabled(android.content.SharedPreferences p){return p.contains("session")&&p.getInt("automation_device_id",-1)>=0&&(p.getBoolean("monitoring_enabled",false)||(p.getBoolean("auto_co2",false)^p.getBoolean("schedule_enabled",false)));}
+ static String mode(android.content.SharedPreferences p){return p.getBoolean("auto_co2",false)?"CO2":p.getBoolean("schedule_enabled",false)?"Расписание":"Мониторинг";}
+ private void highCo2(int id,JSONObject c){
+  if(!prefs().getBoolean("monitoring_enabled",false)||c==null){highSamples=0;return;}
+  int ppm=c.optInt("co2_ppm",-1),threshold=prefs().getInt("alert_threshold",1200);
+  if(ppm<0){highSamples=0;return;}
+  String latch="alert_latch_"+id,last="alert_last_"+id;
+  if(ppm<threshold-100){highSamples=0;prefs().edit().remove(latch).apply();return;}
+  if(ppm<threshold){highSamples=0;return;}
+  highSamples++;
+  if(highSamples>=2&&!prefs().getBoolean(latch,false)&&System.currentTimeMillis()-prefs().getLong(last,0L)>=15*60*1000L){
+   if(stopping||!prefs().getBoolean("monitoring_enabled",false))return;
+   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+   Notification n=new Notification.Builder(this,ALERTS).setSmallIcon(R.drawable.ic_status).setContentTitle("Высокий CO₂ · AIRNANNY").setContentText("Показание "+ppm+" ppm. Проверьте вентиляцию.").setContentIntent(open).setAutoCancel(true).build();
+   getSystemService(NotificationManager.class).notify(5500,n);prefs().edit().putBoolean(latch,true).putLong(last,System.currentTimeMillis()).apply();
+  }
+ }
+
  static int co2Speed(int ppm){return ppm<800?0:ppm<1000?1:ppm<1200?3:5;}
  static int scheduleSpeed(int now,int start,int end,int day,int night){
   boolean quiet=start>end?(now>=start||now<end):(now>=start&&now<end);
@@ -37,10 +54,11 @@ public class AutomationService extends Service {
  @Override public void onCreate(){
   super.onCreate();
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"Автоматика AIRNANNY",NotificationManager.IMPORTANCE_LOW));
+  getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(ALERTS,"Предупреждения CO₂",NotificationManager.IMPORTANCE_HIGH));
  }
  @Override public int onStartCommand(Intent intent,int flags,int startId){
   if(intent!=null&&STOP.equals(intent.getAction())){
-   prefs().edit().putBoolean("auto_co2",false).putBoolean("schedule_enabled",false).putString("automation_status","Остановлена").apply();
+   prefs().edit().putBoolean("auto_co2",false).putBoolean("schedule_enabled",false).putBoolean("monitoring_enabled",false).putString("automation_status","Остановлена").apply();
    stopSelf();return START_NOT_STICKY;
   }
   if(!enabled(prefs())){stopSelf();return START_NOT_STICKY;}
@@ -54,18 +72,19 @@ public class AutomationService extends Service {
   return START_NOT_STICKY;
  }
  private boolean sameConfig(int device,String mode){
-  return !stopping&&enabled(prefs())&&prefs().getInt("automation_device_id",-1)==device&&prefs().getBoolean("auto_co2",false)==mode.equals("CO2");
+  return !stopping&&enabled(prefs())&&prefs().getInt("automation_device_id",-1)==device&&mode(prefs()).equals(mode);
  }
  private void reset(){pendingSpeed=-1;samples=0;}
  private void poll(){
   try{
    if(stopping||!enabled(prefs())){stopSelf();return;}
    int target=prefs().getInt("automation_device_id",-1);
-   String mode=prefs().getBoolean("auto_co2",false)?"CO2":"Расписание";
-   if(lastDevice!=target||!lastMode.equals(mode)){reset();lastDevice=target;lastMode=mode;}
+   String mode=mode(prefs());
+   if(lastDevice!=target||!lastMode.equals(mode)){reset();highSamples=0;lastDevice=target;lastMode=mode;}
    synchronized(CloudApi.class){
     if(!sameConfig(target,mode))return;
     JSONObject d=CloudApi.device(this,target),s=d.optJSONObject("settings"),c=d.optJSONObject("condition");
+    ClimateHistory.get(this).record(target,d);highCo2(target,c);
     if(s==null)throw new java.io.IOException("Нет настроек устройства");
     int actual=s.optInt("u_fan_speed",-1);
     if(actual<0||actual>6)throw new java.io.IOException("Некорректная скорость");
@@ -81,7 +100,7 @@ public class AutomationService extends Service {
        CloudApi.setSpeed(this,target,desired);actual=desired;reset();
       }
      }else reset();
-    }else{
+    }else if(mode.equals("Расписание")){
      reset();java.util.Calendar clock=java.util.Calendar.getInstance();
      int minute=clock.get(java.util.Calendar.HOUR_OF_DAY)*60+clock.get(java.util.Calendar.MINUTE);
      int start=prefs().getInt("schedule_start",1320),end=prefs().getInt("schedule_end",420),day=prefs().getInt("day_speed",2),night=prefs().getInt("night_speed",1);
@@ -90,7 +109,7 @@ public class AutomationService extends Service {
       CloudApi.setSpeed(this,target,desired);actual=desired;
      }
     }
-    if(sameConfig(target,mode))publish((mode.equals("CO2")?"CO₂":mode)+" · скорость "+(actual+1)+"/7");
+    if(sameConfig(target,mode))publish((mode.equals("CO2")?"CO₂":mode)+" · скорость "+(actual+1)+"/7"+(c!=null&&c.optInt("co2_ppm",-1)>=0?" · "+c.optInt("co2_ppm")+" ppm":""));
    }
   }catch(Exception e){if(!stopping)publish("Нет подтверждения от облака · повторяем");}
  }
