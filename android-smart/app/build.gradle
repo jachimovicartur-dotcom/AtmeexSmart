@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.jachimovic.smart'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.smart.airnanny'; minSdk 26; targetSdk 34; versionCode 550; versionName '5.5.0' } }
+android { namespace 'com.jachimovic.smart'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.smart.airnanny'; minSdk 26; targetSdk 34; versionCode 560; versionName '5.6.0' } }
