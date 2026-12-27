@@ -2,7 +2,9 @@ package com.jachimovic.smart;
 import android.app.*;import android.os.*;import android.widget.*;import android.graphics.Color;import org.json.*;import java.net.*;import java.io.*;import java.util.concurrent.*;
 public class MainActivity extends Activity {
  LinearLayout root; TextView status,lastUpdated,scheduleInfo; EditText phone,code; String token="",number="",refresh=""; boolean busy=false; final java.util.LinkedHashMap<String,Object> pending=new java.util.LinkedHashMap<>(); String commandError=""; Dial heatDial; SeekBar fanBar; boolean draggingFan=false; TextView readings; Handler timer=new Handler(); int id=-1; JSONObject settings,device; ExecutorService worker=Executors.newSingleThreadExecutor();
- final int bgColor=Color.rgb(10,15,25),accentColor=Color.rgb(84,232,222),cardColor=Color.rgb(23,35,52);
+ int bgColor,accentColor,cardColor,mutedColor,glassTop,glassBottom,glassBorder,activeTop,activeBottom,scrimColor;
+ int themeIndex=0,selectedTab=0; final String[] themeNames={"Тёплый очаг","Зимний уют","Тихий дом"}; final int[] wallpapers={R.drawable.cozy_01,R.drawable.cozy_02,R.drawable.cozy_03};
+ TextView heatStateLabel; Switch powerSwitch; boolean updatingPower=false,previewHeat=false; Button[] speedButtons=new Button[7];
  final java.util.ArrayList<Float> humidityHistory=new java.util.ArrayList<>(),co2History=new java.util.ArrayList<>();
  volatile boolean autoCo2=false,scheduleEnabled=false,monitoring=false; int alertThreshold=1200;
  Button monitorLabel,thresholdLabel; LinearLayout extraPanel; TextView historySummary; LinearLayout[] pages=new LinearLayout[4]; Button[] tabs=new Button[4]; ScrollView bodyScroll; TextView co2Card,humidityCard,fanCard,heatCard,deviceCard,humidState,nightState; boolean extrasAdvanced=false; final java.util.ArrayList<ExtraChoice> extraChoices=new java.util.ArrayList<>();
@@ -19,10 +21,36 @@ public class MainActivity extends Activity {
  String updateTime(){return "Последнее обновление: "+new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date());}
  static int co2FanSpeed(int ppm){if(ppm<800)return 0;if(ppm<1000)return 1;if(ppm<1200)return 3;return 5;}
  void resetPendingAuto(){pendingAutoSpeed=-1;pendingAutoSamples=0;}
- void base(){pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;startLabel=null;endLabel=null;dayLabel=null;nightLabel=null;monitorLabel=null;thresholdLabel=null;extraPanel=null;historySummary=null;co2Card=null;humidityCard=null;fanCard=null;heatCard=null;deviceCard=null;humidState=null;nightState=null;extraChoices.clear();pages=new LinearLayout[4];tabs=new Button[4];bodyScroll=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(16),dp(16),dp(20));s.setBackgroundColor(bgColor);root.setBackgroundColor(bgColor);s.addView(root);setContentView(s);LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);header.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout brandBox=new LinearLayout(this);brandBox.setOrientation(1);brandBox.setPadding(dp(12),0,0,0);header.addView(brandBox,new LinearLayout.LayoutParams(0,-2,1));TextView brand=new TextView(this);brand.setText("JACHIMOVIČ");brand.setTextColor(Color.WHITE);brand.setTextSize(20);brand.setTypeface(android.graphics.Typeface.DEFAULT,1);brandBox.addView(brand);TextView subtitle=new TextView(this);subtitle.setText("SMART 5.6  ·  AIR CONTROL");subtitle.setTextColor(accentColor);subtitle.setTextSize(12);brandBox.addView(subtitle);status=label("",13);status.setTextColor(accentColor);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(panel(Color.rgb(13,55,59),dp(12)));}
- android.graphics.drawable.GradientDrawable panel(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
+ void base(){readTheme();pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;startLabel=null;endLabel=null;dayLabel=null;nightLabel=null;monitorLabel=null;thresholdLabel=null;extraPanel=null;historySummary=null;heatStateLabel=null;powerSwitch=null;previewHeat=false;speedButtons=new Button[7];co2Card=null;humidityCard=null;fanCard=null;heatCard=null;deviceCard=null;humidState=null;nightState=null;extraChoices.clear();pages=new LinearLayout[4];tabs=new Button[4];bodyScroll=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(16),dp(16),dp(20));s.setBackgroundColor(Color.TRANSPARENT);root.setBackgroundColor(Color.TRANSPARENT);s.addView(root);setThemedContent(s);LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);header.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout brandBox=new LinearLayout(this);brandBox.setOrientation(1);brandBox.setPadding(dp(12),0,0,0);header.addView(brandBox,new LinearLayout.LayoutParams(0,-2,1));TextView brand=new TextView(this);brand.setText("JACHIMOVIČ");brand.setTextColor(Color.WHITE);brand.setTextSize(20);brand.setTypeface(android.graphics.Typeface.DEFAULT,1);brandBox.addView(brand);TextView subtitle=new TextView(this);subtitle.setText("SMART 5.7  ·  "+themeNames[themeIndex].toUpperCase(java.util.Locale.ROOT));subtitle.setTextColor(accentColor);subtitle.setTextSize(12);brandBox.addView(subtitle);status=label("",13);status.setTextColor(accentColor);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(glass(false,dp(14)));}
+
+ void readTheme(){
+  themeIndex=Math.max(0,Math.min(2,CloudApi.prefs(this).getInt("appearance_theme",0)));
+  if(themeIndex==0){bgColor=0xFF160D09;accentColor=0xFFFFC477;mutedColor=0xFFE0C3A1;cardColor=0xFF301B11;glassTop=0xCF4A2C19;glassBottom=0xB024150E;glassBorder=0x88EDB270;activeTop=0xE0A75F2C;activeBottom=0xD0703E20;scrimColor=0x380C0603;}
+  else if(themeIndex==1){bgColor=0xFF0B1728;accentColor=0xFFFFDDAA;mutedColor=0xFFC3D4E7;cardColor=0xFF192C47;glassTop=0xCF264361;glassBottom=0xB0112239;glassBorder=0x88BDD4EE;activeTop=0xE0836441;activeBottom=0xD0503E2A;scrimColor=0x51030916;}
+  else{bgColor=0xFF1A2417;accentColor=0xFFD4EDA9;mutedColor=0xFFD9E0C6;cardColor=0xFF223424;glassTop=0xCF435A3B;glassBottom=0xB0213223;glassBorder=0x88C7DFA9;activeTop=0xE0597845;activeBottom=0xD0355036;scrimColor=0x5E0B1209;}
+ }
+ void setThemedContent(android.view.View content){
+  android.widget.FrameLayout layer=new android.widget.FrameLayout(this);layer.setBackgroundColor(bgColor);
+  ImageView wallpaper=new ImageView(this);wallpaper.setImageResource(wallpapers[themeIndex]);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);layer.addView(wallpaper,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  android.view.View scrim=new android.view.View(this);scrim.setBackgroundColor(scrimColor);layer.addView(scrim,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  layer.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(layer);
+ }
+ android.graphics.drawable.GradientDrawable glass(boolean active,int radius){
+  android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,active?new int[]{activeTop,activeBottom}:new int[]{glassTop,glassBottom});d.setCornerRadius(radius);d.setStroke(dp(1),active?accentColor:glassBorder);return d;
+ }
+ android.graphics.drawable.GradientDrawable panel(int color,int radius){return glass(color==Color.rgb(29,100,104),radius);}
+ void chooseTheme(){
+  if(busy||!pending.isEmpty()){status.setText("Дождитесь подтверждения команды");return;}
+  new AlertDialog.Builder(this).setTitle("Оформление").setSingleChoiceItems(themeNames,themeIndex,(dialog,which)->{
+   if(which==themeIndex){dialog.dismiss();return;}
+   if(busy||!pending.isEmpty()){dialog.dismiss();status.setText("Дождитесь подтверждения команды");return;}
+   JSONObject current=device;int tab=selectedTab;
+   CloudApi.prefs(this).edit().putInt("appearance_theme",which).apply();dialog.dismiss();
+   if(current!=null&&readings!=null){show(current);selectTab(tab);}else{readTheme();if(root!=null)status.setText("Фон сохранён");}
+  }).setNegativeButton("Закрыть",null).show();
+ }
  TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);if(size>=18)v.setTypeface(android.graphics.Typeface.DEFAULT,1);v.setTextColor(Color.rgb(239,243,250));v.setPadding(0,dp(7),0,dp(7));v.setMaxLines(3);root.addView(v);return v;}
- Button btn(String t,Runnable r){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(Color.rgb(231,240,251));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.rgb(31,48,68));bg.setCornerRadius(dp(16));bg.setStroke(dp(1),Color.rgb(49,67,89));b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(6));root.addView(b,lp);b.setOnClickListener(v->r.run());if(t.equals("Расписание включено")||t.equals("Включить расписание"))scheduleLabel=b;return b;}
+ Button btn(String t,Runnable r){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(Color.rgb(231,240,251));b.setBackground(glass(false,dp(16)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(6));root.addView(b,lp);b.setOnClickListener(v->r.run());if(t.equals("Расписание включено")||t.equals("Включить расписание"))scheduleLabel=b;return b;}
  void save()throws Exception{CloudApi.save(this,token,refresh);}
  void restore()throws Exception{JSONObject j=CloudApi.restore(this);token=j.optString("access","");refresh=j.optString("refresh","");}
  public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(bgColor);getWindow().setNavigationBarColor(bgColor);android.content.SharedPreferences p=CloudApi.prefs(this);autoCo2=p.getBoolean("auto_co2",false);scheduleEnabled=p.getBoolean("schedule_enabled",false);monitoring=p.getBoolean("monitoring_enabled",false);alertThreshold=p.getInt("alert_threshold",1200);if(autoCo2&&scheduleEnabled){scheduleEnabled=false;p.edit().putBoolean("schedule_enabled",false).apply();}daySpeed=p.getInt("day_speed",2);nightSpeed=p.getInt("night_speed",1);scheduleStart=p.getInt("schedule_start",22*60);scheduleEnd=p.getInt("schedule_end",7*60);lastAutoSwitchAt=p.getLong("auto_last_switch",0);login();try{restore();if(!token.isEmpty())work(()->devices());}catch(Exception e){status.setText("Войдите повторно");}}
@@ -52,17 +80,30 @@ public class MainActivity extends Activity {
  void devices()throws Exception{JSONArray a=new JSONArray(req("GET","/devices",null));runOnUiThread(()->{base();label("Мои устройства",20);if(a.length()==0)status.setText("Устройства не найдены");for(int i=0;i<a.length();i++){JSONObject d=a.optJSONObject(i);if(d!=null)btn(d.optString("name","Airnanny"),()->show(d));}btn("Выйти",()->{disableAll();token="";refresh="";CloudApi.prefs(this).edit().clear().apply();login();});});}
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  int heat=100; java.util.Map<Integer,Button> modeButtons=new java.util.HashMap<>();
- void highlight(JSONObject d){updateDashboard(d);JSONObject st=d.optJSONObject("settings");if(st==null)return;for(java.util.Map.Entry<Integer,Button> e:modeButtons.entrySet()){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setCornerRadius(dp(14));bg.setColor(e.getKey()==st.optInt("u_damp_pos",-1)?Color.rgb(0,115,130):Color.rgb(30,58,86));e.getValue().setBackground(bg);}}
+ void highlight(JSONObject d){updateDashboard(d);JSONObject st=d.optJSONObject("settings");if(st==null)return;for(java.util.Map.Entry<Integer,Button> e:modeButtons.entrySet()){e.getValue().setBackground(glass(e.getKey()==st.optInt("u_damp_pos",-1),dp(16)));}}
  void modeRow(){LinearLayout row=new LinearLayout(this);root.addView(row,new LinearLayout.LayoutParams(-1,-2));String[] names={"Приток","Смешанный","Рециркуляция"};for(int i=0;i<names.length;i++){final int mode=i;Button b=new Button(this);b.setText(names[i]);b.setAllCaps(false);b.setTextSize(12);b.setPadding(dp(3),0,dp(3),0);b.setMinWidth(0);b.setTextColor(Color.WHITE);b.setBackground(panel(cardColor,dp(14)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(54),1);p.setMargins(dp(2),dp(4),dp(2),dp(4));row.addView(b,p);b.setOnClickListener(v->send("u_damp_pos",mode));modeButtons.put(mode,b);}}
  class Dial extends android.view.View {
  android.graphics.Paint paint=new android.graphics.Paint(3);
  Dial(){super(MainActivity.this);}
- protected void onDraw(android.graphics.Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(15);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(8));paint.setColor(Color.rgb(38,57,79));c.drawCircle(x,y,r,paint);paint.setColor(accentColor);paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);c.drawArc(x-r,y-r,x+r,y+r,-90,(heat-100)*360f/200,false,paint);paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setColor(Color.WHITE);paint.setTextSize(dp(38));c.drawText(String.format(java.util.Locale.US,"%.1f°",heat/10f),x,y+dp(8),paint);paint.setTextSize(dp(12));paint.setColor(Color.rgb(148,163,184));c.drawText("НАГРЕВ • УСТАВКА",x,y+dp(34),paint);}
+
+ protected void onDraw(android.graphics.Canvas c){
+  super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,r=Math.max(dp(10),Math.min(x,y)-dp(11));
+  paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(0x54060C14);c.drawCircle(x,y,r,paint);
+  paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1.2f));paint.setColor(glassBorder);c.drawCircle(x,y,r+dp(5),paint);c.drawCircle(x,y,r-dp(9),paint);
+  for(int n=0;n<24;n++){double a=Math.toRadians(n*15-90);float a1=r-dp(10),a2=r-dp(n%6==0?17:13);c.drawLine(x+(float)Math.cos(a)*a1,y+(float)Math.sin(a)*a1,x+(float)Math.cos(a)*a2,y+(float)Math.sin(a)*a2,paint);}
+  paint.setStrokeWidth(dp(6));paint.setColor(glassBorder);c.drawCircle(x,y,r,paint);
+  if(settings==null||settings.optInt("u_temp_room")!=-1000||previewHeat||pending.containsKey("u_temp_room")){
+   paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setColor((accentColor&0x00FFFFFF)|0x42000000);paint.setStrokeWidth(dp(14));c.drawArc(x-r,y-r,x+r,y+r,-90,(heat-100)*360f/200,false,paint);paint.setStrokeWidth(dp(7));paint.setColor(accentColor);c.drawArc(x-r,y-r,x+r,y+r,-90,(heat-100)*360f/200,false,paint);
+  }
+  paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setColor(Color.WHITE);paint.setTextSize(dp(40));
+  String value=settings!=null&&settings.optInt("u_temp_room")==-1000&&!previewHeat&&!pending.containsKey("u_temp_room")?"Выкл.":String.format(java.util.Locale.US,"%.1f°",heat/10f);
+  if(value.equals("Выкл."))paint.setTextSize(dp(28));c.drawText(value,x,y+dp(8),paint);paint.setTextSize(dp(10));paint.setColor(mutedColor);c.drawText("НАГРЕВ ВОЗДУХА",x,y+dp(32),paint);
+ }
  boolean update(android.view.MotionEvent e){float x=e.getX()-getWidth()/2f,y=e.getY()-getHeight()/2f;double a=Math.toDegrees(Math.atan2(y,x))+90;if(a<0)a+=360;heat=Math.max(100,Math.min(300,100+(int)Math.round(a*200/360/5)*5));invalidate();return true;}
- public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()==android.view.MotionEvent.ACTION_DOWN||e.getAction()==android.view.MotionEvent.ACTION_MOVE){update(e);return true;}if(e.getAction()==android.view.MotionEvent.ACTION_UP){update(e);send("u_temp_room",heat);performClick();return true;}return true;}
+ public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()==android.view.MotionEvent.ACTION_DOWN||e.getAction()==android.view.MotionEvent.ACTION_MOVE){previewHeat=true;update(e);return true;}if(e.getAction()==android.view.MotionEvent.ACTION_UP){update(e);send("u_temp_room",heat);previewHeat=false;performClick();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_CANCEL){previewHeat=false;invalidate();}return true;}
  public boolean performClick(){super.performClick();return true;}
  }
- void pair(String a,Runnable ra,String b,Runnable rb){LinearLayout row=new LinearLayout(this);root.addView(row);for(int i=0;i<2;i++){Button v=new Button(this);v.setAllCaps(false);v.setText(i==0?a:b);v.setTextColor(Color.WHITE);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.rgb(30,58,86));bg.setCornerRadius(dp(14));v.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));row.addView(v,lp);final Runnable action=i==0?ra:rb;v.setOnClickListener(w->action.run());}}
+ void pair(String a,Runnable ra,String b,Runnable rb){LinearLayout row=new LinearLayout(this);root.addView(row);for(int i=0;i<2;i++){Button v=new Button(this);v.setAllCaps(false);v.setText(i==0?a:b);v.setTextColor(Color.WHITE);v.setBackground(glass(false,dp(16)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));row.addView(v,lp);final Runnable action=i==0?ra:rb;v.setOnClickListener(w->action.run());}}
  class TrendChart extends android.view.View {
   final java.util.ArrayList<Float> values;final String unit;final float min,max;final android.graphics.Paint paint=new android.graphics.Paint(3);final int color;
   TrendChart(java.util.ArrayList<Float> v,String u,float lo,float hi,int c){super(MainActivity.this);values=v;unit=u;min=lo;max=hi;color=c;setContentDescription("График "+unit);}
@@ -76,7 +117,7 @@ public class MainActivity extends Activity {
   }
  }
  void chart(String title,java.util.ArrayList<Float> values,String unit,float min,float max,int color){label(title,16);TrendChart v=new TrendChart(values,unit,min,max,color);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(132));lp.setMargins(0,0,0,dp(10));root.addView(v,lp);if(unit.equals("%"))humidityChart=v;else co2Chart=v;}
- void setActive(Button b,boolean active){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(active?Color.rgb(31,101,78):Color.rgb(31,48,68));bg.setCornerRadius(dp(16));bg.setStroke(dp(1),active?Color.rgb(58,145,110):Color.rgb(49,67,89));b.setBackground(bg);}
+ void setActive(Button b,boolean active){b.setBackground(glass(active,dp(16)));}
  void renderAutomation(){
   if(automaticLabel[0]!=null){automaticLabel[0].setText(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена");setActive(automaticLabel[0],autoCo2);}
   if(scheduleLabel!=null){scheduleLabel.setText(scheduleEnabled?"Расписание включено":"Включить расписание");setActive(scheduleLabel,scheduleEnabled);}
@@ -146,26 +187,31 @@ public class MainActivity extends Activity {
  }
 
  LinearLayout column(){LinearLayout box=new LinearLayout(this);box.setOrientation(1);return box;}
+
  void selectTab(int value){
-  for(int i=0;i<4;i++){if(pages[i]!=null)pages[i].setVisibility(i==value?android.view.View.VISIBLE:android.view.View.GONE);if(tabs[i]!=null){tabs[i].setBackground(panel(i==value?Color.rgb(29,100,104):Color.rgb(22,31,45),dp(12)));tabs[i].setTextColor(i==value?Color.WHITE:Color.rgb(164,179,197));}}
+  selectedTab=value;
+  for(int i=0;i<4;i++){if(pages[i]!=null)pages[i].setVisibility(i==value?android.view.View.VISIBLE:android.view.View.GONE);if(tabs[i]!=null){tabs[i].setBackground(glass(i==value,dp(13)));tabs[i].setTextColor(i==value?Color.WHITE:mutedColor);}}
   if(bodyScroll!=null)bodyScroll.scrollTo(0,0);
  }
  void buildTabs(){
-  String[] names={"Климат","Режимы","Автоматика","История"};
-  LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(6),0,dp(6));root.addView(row);
-  for(int i=0;i<4;i++){final int selected=i;Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setTextSize(12);b.setMinWidth(0);b.setPadding(0,0,0,0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.setMargins(dp(2),0,dp(2),0);row.addView(b,lp);tabs[i]=b;b.setOnClickListener(v->selectTab(selected));}
+  String[] names={"Климат","Режимы","Авто","История"};int[] glyphs={R.drawable.ic_home,R.drawable.ic_modes,R.drawable.ic_auto,R.drawable.ic_history};
+  LinearLayout row=new LinearLayout(this);row.setPadding(dp(10),dp(5),dp(10),dp(8));row.setBackground(glass(false,dp(20)));
+  for(int i=0;i<4;i++){final int selected=i;Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setTextSize(12);b.setMinWidth(0);b.setPadding(0,dp(5),0,dp(4));android.graphics.drawable.Drawable icon=getDrawable(glyphs[i]).mutate();icon.setTint(accentColor);icon.setBounds(0,0,dp(22),dp(22));b.setCompoundDrawables(null,icon,null,null);b.setCompoundDrawablePadding(dp(2));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(64),1);lp.setMargins(dp(2),0,dp(2),0);row.addView(b,lp);tabs[i]=b;b.setOnClickListener(v->selectTab(selected));}
   LinearLayout header=root;android.view.ViewParent old=header.getParent();if(old instanceof ScrollView)((ScrollView)old).removeView(header);
-  LinearLayout frame=column();frame.setBackgroundColor(bgColor);header.setPadding(dp(16),dp(14),dp(16),dp(2));frame.addView(header,new LinearLayout.LayoutParams(-1,-2));
-  bodyScroll=new ScrollView(this);bodyScroll.setFillViewport(true);LinearLayout content=column();content.setPadding(dp(16),dp(4),dp(16),dp(24));bodyScroll.addView(content);frame.addView(bodyScroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout frame=column();frame.setBackgroundColor(Color.TRANSPARENT);header.setPadding(dp(16),dp(12),dp(16),dp(2));frame.addView(header,new LinearLayout.LayoutParams(-1,-2));
+  bodyScroll=new ScrollView(this);bodyScroll.setFillViewport(true);LinearLayout content=column();content.setPadding(dp(16),dp(4),dp(16),dp(18));bodyScroll.addView(content);frame.addView(bodyScroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout.LayoutParams nav=new LinearLayout.LayoutParams(-1,-2);nav.setMargins(dp(12),dp(2),dp(12),dp(8));frame.addView(row,nav);
   for(int i=0;i<4;i++){pages[i]=column();content.addView(pages[i],new LinearLayout.LayoutParams(-1,-2));}
-  setContentView(frame);selectTab(0);
+  setThemedContent(frame);selectTab(0);
  }
  TextView metric(LinearLayout row,String title,String unit){
   LinearLayout box=column();box.setPadding(dp(13),dp(12),dp(13),dp(12));box.setBackground(panel(cardColor,dp(18)));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));row.addView(box,lp);
-  TextView titleView=new TextView(this);titleView.setText(title);titleView.setTextColor(Color.rgb(159,177,202));titleView.setTextSize(13);box.addView(titleView);
-  TextView val=new TextView(this);val.setText("—");val.setTextSize(25);val.setTypeface(android.graphics.Typeface.DEFAULT,1);val.setTextColor(Color.WHITE);val.setPadding(0,dp(4),0,dp(3));box.addView(val);
-  TextView foot=new TextView(this);foot.setText(unit);foot.setTextColor(Color.rgb(159,177,202));foot.setTextSize(11);box.addView(foot);return val;
+  LinearLayout titleRow=new LinearLayout(this);titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);box.addView(titleRow);
+  TextView titleView=new TextView(this);titleView.setText(title);titleView.setTextColor(mutedColor);titleView.setTextSize(12);titleRow.addView(titleView,new LinearLayout.LayoutParams(0,-2,1));
+  ImageView indicator=new ImageView(this);indicator.setImageResource(title.equals("CO₂")?R.drawable.ic_air:title.equals("Вентилятор")?R.drawable.ic_fan:R.drawable.ic_drop);indicator.setColorFilter(accentColor);titleRow.addView(indicator,new LinearLayout.LayoutParams(dp(22),dp(22)));
+  TextView val=new TextView(this);val.setText("—");val.setTextSize(27);val.setTypeface(android.graphics.Typeface.DEFAULT,1);val.setTextColor(Color.WHITE);val.setPadding(0,dp(4),0,dp(3));box.addView(val);
+  TextView foot=new TextView(this);foot.setText(unit);foot.setTextColor(mutedColor);foot.setTextSize(11);box.addView(foot);return val;
  }
  String numText(JSONObject j,String key,String fallback){if(j==null||!j.has(key)||j.isNull(key))return fallback;return j.optString(key,fallback);}
  void updateDashboard(JSONObject d){
@@ -173,45 +219,49 @@ public class MainActivity extends Activity {
   if(co2Card!=null){co2Card.setText(numText(c,"co2_ppm","—"));int ppm=c==null?-1:c.optInt("co2_ppm",-1);co2Card.setTextColor(ppm<0?Color.WHITE:ppm>=1200?Color.rgb(250,179,120):ppm>=1000?Color.rgb(244,215,135):accentColor);}
   if(humidityCard!=null)humidityCard.setText(numText(c,"hum_room","—")+(c!=null&&c.has("hum_room")?"%":""));
   if(fanCard!=null)fanCard.setText(st==null?"—":st.optBoolean("u_pwr_on")?(st.optInt("u_fan_speed")+1)+"/7":"Выкл.");
-  if(heatCard!=null)heatCard.setText(st==null?"—":st.optInt("u_temp_room")==-1000?"Выкл.":String.format(java.util.Locale.US,"%.1f°",st.optInt("u_temp_room")/10.0));
-  if(deviceCard!=null&&st!=null)deviceCard.setText((st.optBoolean("u_pwr_on")?"Вентилятор включён":"Вентилятор выключен")+"  •  "+(st.optInt("u_damp_pos")==0?"Приток":st.optInt("u_damp_pos")==1?"Смешанный":"Рециркуляция"));
+  if(heatCard!=null)heatCard.setText(st==null||!st.has("u_hum_stg")?"—":st.optInt("u_hum_stg")==0?"Выкл.":st.optString("u_hum_stg"));
+  if(deviceCard!=null&&st!=null)deviceCard.setText(st.optInt("u_damp_pos")==0?"Приток":st.optInt("u_damp_pos")==1?"Смешанный режим":"Рециркуляция");
+  if(heatStateLabel!=null&&st!=null)heatStateLabel.setText(st.optInt("u_temp_room")==-1000?"НАГРЕВ ВЫКЛЮЧЕН":"УСТАВКА ТЕМПЕРАТУРЫ");
+  if(st!=null){if(powerSwitch!=null){updatingPower=true;powerSwitch.setChecked(st.optBoolean("u_pwr_on"));powerSwitch.setText(st.optBoolean("u_pwr_on")?"Вентилятор включён":"Вентилятор выключен");updatingPower=false;}for(int i=0;i<7;i++)if(speedButtons[i]!=null)setActive(speedButtons[i],i==st.optInt("u_fan_speed",-1));}
   if(humidState!=null&&st!=null)humidState.setText("Текущее увлажнение: "+(st.has("u_hum_stg")?(st.optInt("u_hum_stg")==0?"выключено":"ступень "+st.optInt("u_hum_stg")):"нет данных"));
   if(nightState!=null&&st!=null)nightState.setText("Ночной режим: "+(st.has("u_night")?(st.optBoolean("u_night")?"включён":"выключен"):"нет данных"));
   if(st!=null)for(ExtraChoice choice:extraChoices)setActive(choice.button,ExtraControls.equal(st.opt(choice.key),choice.value));
  }
+
+ Button smallButton(String title,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextColor(Color.WHITE);b.setTextSize(18);b.setMinWidth(0);b.setPadding(0,0,0,0);b.setBackground(glass(false,dp(15)));b.setOnClickListener(v->action.run());return b;}
  void show(JSONObject d){
   id=d.optInt("id",-1);reloadAutomation();if((autoCo2||scheduleEnabled||monitoring)&&CloudApi.prefs(this).getInt("automation_device_id",-1)!=id)disableAll();
-  device=d;settings=d.optJSONObject("settings");humidityHistory.clear();co2History.clear();base();
-  label("AIRNANNY  ·  "+d.optString("name","A7"),15);
-  readings=new TextView(this);readings.setText(summary(d));status.setText("Облако подключено · автообновление");lastUpdated=label(updateTime(),12);
+  humidityHistory.clear();co2History.clear();base();device=d;settings=d.optJSONObject("settings");
+  LinearLayout deviceRow=new LinearLayout(this);deviceRow.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(deviceRow);
+  TextView deviceName=new TextView(this);deviceName.setText("AIRNANNY · "+d.optString("name","A7"));deviceName.setTextColor(Color.WHITE);deviceName.setTextSize(15);deviceRow.addView(deviceName,new LinearLayout.LayoutParams(0,-2,1));
+  Button theme=smallButton("Оформление",this::chooseTheme);theme.setTextSize(12);deviceRow.addView(theme,new LinearLayout.LayoutParams(dp(113),dp(36)));
+  readings=new TextView(this);readings.setText(summary(d));status.setText("Облако подключено · автообновление");lastUpdated=label(updateTime(),11);
   LinearLayout top=root;buildTabs();
-  root=pages[0];label("Климат дома",23);
-  LinearLayout metrics=new LinearLayout(this);root.addView(metrics);co2Card=metric(metrics,"CO₂","ppm");humidityCard=metric(metrics,"Влажность","воздуха");
-  LinearLayout metrics2=new LinearLayout(this);root.addView(metrics2);fanCard=metric(metrics2,"Вентилятор","скорость");heatCard=metric(metrics2,"Нагрев","уставка");
-  deviceCard=label("",13);deviceCard.setTextColor(accentColor);
-  pair("Включить",()->send("u_pwr_on",true),"Выключить",()->send("u_pwr_on",false));
+  root=pages[0];TextView title=label("КЛИМАТ ДОМА",20);title.setGravity(android.view.Gravity.CENTER);title.setTextColor(mutedColor);
   heat=settings==null?100:Math.max(100,Math.min(300,settings.optInt("u_temp_room",100)));
-  label("Температура приточного воздуха",18);Dial dial=new Dial();heatDial=dial;root.addView(dial,new LinearLayout.LayoutParams(-1,dp(154)));
-  pair("−",()->{heat=Math.max(100,heat-5);dial.invalidate();send("u_temp_room",heat);},"+",()->{heat=Math.min(300,heat+5);dial.invalidate();send("u_temp_room",heat);});
-  btn("Отключить нагрев",()->send("u_temp_room",-1000));label("Скорость вентилятора",18);
-  SeekBar bar=new SeekBar(this);fanBar=bar;bar.setMax(6);bar.setProgress(settings==null?0:Math.max(0,Math.min(6,settings.optInt("u_fan_speed"))));root.addView(bar);
-  TextView speed=label("Скорость  "+(bar.getProgress()+1)+"/7",14);speed.setTextColor(accentColor);
-  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){speed.setText("Скорость  "+(n+1)+"/7");}public void onStartTrackingTouch(SeekBar b){draggingFan=true;}public void onStopTrackingTouch(SeekBar b){draggingFan=false;send("u_fan_speed",b.getProgress());}});
+  LinearLayout dialRow=new LinearLayout(this);dialRow.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(dialRow);
+  Button minus=smallButton("−",()->{heat=Math.max(100,heat-5);if(heatDial!=null)heatDial.invalidate();send("u_temp_room",heat);});dialRow.addView(minus,new LinearLayout.LayoutParams(dp(45),dp(48)));
+  Dial dial=new Dial();heatDial=dial;dialRow.addView(dial,new LinearLayout.LayoutParams(0,dp(204),1));
+  Button plus=smallButton("+",()->{heat=Math.min(300,heat+5);dial.invalidate();send("u_temp_room",heat);});dialRow.addView(plus,new LinearLayout.LayoutParams(dp(45),dp(48)));
+  heatStateLabel=label("УСТАВКА ТЕМПЕРАТУРЫ",11);heatStateLabel.setGravity(android.view.Gravity.CENTER);heatStateLabel.setTextColor(mutedColor);
+  btn("Отключить нагрев",()->send("u_temp_room",-1000));
+  LinearLayout metrics=new LinearLayout(this);root.addView(metrics);co2Card=metric(metrics,"CO₂","ppm");humidityCard=metric(metrics,"Влажность","воздуха");
+  LinearLayout metrics2=new LinearLayout(this);root.addView(metrics2);fanCard=metric(metrics2,"Вентилятор","скорость");heatCard=metric(metrics2,"Увлажнение","ступень");
+  powerSwitch=new Switch(this);powerSwitch.setText("Вентилятор");powerSwitch.setTextColor(Color.WHITE);powerSwitch.setTextSize(16);powerSwitch.setPadding(dp(14),dp(12),dp(14),dp(12));powerSwitch.setBackground(glass(false,dp(16)));powerSwitch.setThumbTintList(android.content.res.ColorStateList.valueOf(accentColor));root.addView(powerSwitch,new LinearLayout.LayoutParams(-1,dp(60)));
+  powerSwitch.setOnCheckedChangeListener((v,on)->{if(!updatingPower)send("u_pwr_on",on);});
+  label("Скорость вентилятора",18);
+  LinearLayout speeds=new LinearLayout(this);root.addView(speeds);for(int i=0;i<7;i++){final int speed=i;Button b=smallButton(String.valueOf(i+1),()->send("u_fan_speed",speed));b.setTextSize(15);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(42),1);p.setMargins(dp(2),0,dp(2),0);speeds.addView(b,p);speedButtons[i]=b;}
+  label("Режим вентиляции",18);modeRow();deviceCard=label("",12);deviceCard.setTextColor(mutedColor);
   btn("Мои устройства",()->work(()->devices()));
-  root=pages[1];label("Режим вентиляции",22);modeRow();
-  label("Дополнительные функции AIRNANNY",18);extraPanel=column();root.addView(extraPanel);renderExtras();
+  root=pages[1];label("Режимы AIRNANNY",22);extraPanel=column();root.addView(extraPanel);renderExtras();
   root=pages[2];label("Умная вентиляция",22);
-  Button automatic=btn(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена",this::toggleAuto);
-  automaticLabel[0]=automatic;if(autoCo2)setActive(automatic,true);
+  Button automatic=btn(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена",this::toggleAuto);automaticLabel[0]=automatic;if(autoCo2)setActive(automatic,true);
   label("Скорость по CO₂: <800 → 1/7, 800–999 → 2/7, 1000–1199 → 4/7, ≥1200 → 6/7.",13);
-  label("Мониторинг",18);monitorLabel=btn(monitoring?"Мониторинг и предупреждения · включены":"Включить мониторинг и предупреждения",this::toggleMonitoring);setActive(monitorLabel,monitoring);
-  thresholdLabel=btn("Предупреждать при CO₂ ≥ "+alertThreshold+" ppm",this::thresholdControls);
+  label("Мониторинг",18);monitorLabel=btn(monitoring?"Мониторинг и предупреждения · включены":"Включить мониторинг и предупреждения",this::toggleMonitoring);setActive(monitorLabel,monitoring);thresholdLabel=btn("Предупреждать при CO₂ ≥ "+alertThreshold+" ppm",this::thresholdControls);
   scheduleControls();label("Автоматика CO₂ и расписание взаимоисключающие. Для фона требуется уведомление. Остановка через уведомление или ручную настройку.",12);
-  root=pages[3];label("История микроклимата",22);pair("24 часа",()->{historyRange=ClimateHistory.DAY;refreshHistory();},"7 дней",()->{historyRange=7*ClimateHistory.DAY;refreshHistory();});historySummary=label("",12);
-  chart("Влажность · %",humidityHistory,"%",0,100,Color.rgb(86,205,184));chart("CO₂ · ppm",co2History,"ppm",400,2500,accentColor);
+  root=pages[3];label("История микроклимата",22);pair("24 часа",()->{historyRange=ClimateHistory.DAY;refreshHistory();},"7 дней",()->{historyRange=7*ClimateHistory.DAY;refreshHistory();});historySummary=label("",12);chart("Влажность · %",humidityHistory,"%",0,100,Color.rgb(86,205,184));chart("CO₂ · ppm",co2History,"ppm",400,2500,accentColor);
   root=top;highlight(d);addSample(d);if(autoCo2||scheduleEnabled||monitoring)syncBackground();
  }
-
  static class ExtraChoice{final String key;final Object value;final Button button;ExtraChoice(String k,Object v,Button b){key=k;value=v;button=b;}}
  Button extraButton(String text,Runnable action){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackground(panel(cardColor,dp(14)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));extraPanel.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
  TextView extraText(String text){TextView v=new TextView(this);v.setText(text);v.setTextSize(13);v.setTextColor(Color.rgb(180,198,215));v.setPadding(0,dp(6),0,dp(6));extraPanel.addView(v);return v;}
