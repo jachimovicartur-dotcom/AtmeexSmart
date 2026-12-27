@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
  final java.util.ArrayList<Float> humidityHistory=new java.util.ArrayList<>(),co2History=new java.util.ArrayList<>();
  volatile boolean autoCo2=false,scheduleEnabled=false; int daySpeed=2,nightSpeed=1,scheduleStart=22*60,scheduleEnd=7*60;
  static final long AUTO_SWITCH_COOLDOWN_MS=60_000; long lastAutoSwitchAt=0; int pendingAutoSpeed=-1,pendingAutoSamples=0;
- TrendChart humidityChart,co2Chart; Button scheduleLabel;
+ TrendChart humidityChart,co2Chart; Button scheduleLabel,startLabel,endLabel; TextView dayLabel,nightLabel;
  JSONObject obj(Object... a)throws Exception{JSONObject j=new JSONObject();for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);return j;}
  String req(String method,String path,JSONObject body)throws Exception{return CloudApi.request(this,method,path,body);}
  interface Job{void run()throws Exception;}
@@ -17,7 +17,7 @@ public class MainActivity extends Activity {
  String updateTime(){return "Последнее обновление: "+new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date());}
  static int co2FanSpeed(int ppm){if(ppm<800)return 0;if(ppm<1000)return 1;if(ppm<1200)return 3;return 5;}
  void resetPendingAuto(){pendingAutoSpeed=-1;pendingAutoSamples=0;}
- void base(){pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(24),dp(18),dp(30));s.setBackgroundColor(bgColor);root.setBackgroundColor(bgColor);s.addView(root);setContentView(s);TextView brand=label("JACHIMOVIČ  /  SMART 5.3",19);brand.setTextColor(accentColor);status=label("",14);}
+ void base(){pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;startLabel=null;endLabel=null;dayLabel=null;nightLabel=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(24),dp(18),dp(30));s.setBackgroundColor(bgColor);root.setBackgroundColor(bgColor);s.addView(root);setContentView(s);TextView brand=label("JACHIMOVIČ  /  SMART 5.3.1",19);brand.setTextColor(accentColor);status=label("",14);}
  TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.rgb(239,243,250));v.setPadding(0,dp(9),0,dp(9));v.setMaxLines(3);root.addView(v);return v;}
  Button btn(String t,Runnable r){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(Color.rgb(231,240,251));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.rgb(31,48,68));bg.setCornerRadius(dp(16));bg.setStroke(dp(1),Color.rgb(49,67,89));b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(6));root.addView(b,lp);b.setOnClickListener(v->r.run());if(t.equals("Расписание включено")||t.equals("Включить расписание"))scheduleLabel=b;return b;}
  void save()throws Exception{CloudApi.save(this,token,refresh);}
@@ -65,6 +65,10 @@ public class MainActivity extends Activity {
   if(automaticLabel[0]!=null){automaticLabel[0].setText(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена");setActive(automaticLabel[0],autoCo2);}
   if(scheduleLabel!=null){scheduleLabel.setText(scheduleEnabled?"Расписание включено":"Включить расписание");setActive(scheduleLabel,scheduleEnabled);}
   if(scheduleInfo!=null)scheduleInfo.setText(scheduleDescription());
+  if(startLabel!=null)startLabel.setText("Начало тихого периода · "+clock(scheduleStart));
+  if(endLabel!=null)endLabel.setText("Конец тихого периода · "+clock(scheduleEnd));
+  if(dayLabel!=null)dayLabel.setText("Скорость днём · "+daySpeed+"/7");
+  if(nightLabel!=null)nightLabel.setText("Скорость в тихий период · "+nightSpeed+"/7");
  }
  void reloadAutomation(){
   android.content.SharedPreferences p=CloudApi.prefs(this);
@@ -111,11 +115,11 @@ public class MainActivity extends Activity {
  void scheduleControls(){
   label("Расписание вентиляции",18);scheduleInfo=label(scheduleDescription(),13);
   btn(scheduleEnabled?"Расписание включено":"Включить расписание",this::toggleSchedule);
-  btn("Начало тихого периода · "+clock(scheduleStart),()->new android.app.TimePickerDialog(this,(v,h,m)->{scheduleStart=h*60+m;persistAutomation();},scheduleStart/60,scheduleStart%60,true).show());
-  btn("Конец тихого периода · "+clock(scheduleEnd),()->new android.app.TimePickerDialog(this,(v,h,m)->{scheduleEnd=h*60+m;persistAutomation();},scheduleEnd/60,scheduleEnd%60,true).show());
-  label("Скорость днём · "+daySpeed+"/7",13);SeekBar day=new SeekBar(this);day.setMax(6);day.setProgress(daySpeed-1);root.addView(day);
+  startLabel=btn("Начало тихого периода · "+clock(scheduleStart),()->new android.app.TimePickerDialog(this,(v,h,m)->{scheduleStart=h*60+m;persistAutomation();},scheduleStart/60,scheduleStart%60,true).show());
+  endLabel=btn("Конец тихого периода · "+clock(scheduleEnd),()->new android.app.TimePickerDialog(this,(v,h,m)->{scheduleEnd=h*60+m;persistAutomation();},scheduleEnd/60,scheduleEnd%60,true).show());
+  dayLabel=label("Скорость днём · "+daySpeed+"/7",13);SeekBar day=new SeekBar(this);day.setMax(6);day.setProgress(daySpeed-1);root.addView(day);
   day.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){daySpeed=n+1;persistAutomation();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-  label("Скорость в тихий период · "+nightSpeed+"/7",13);SeekBar night=new SeekBar(this);night.setMax(6);night.setProgress(nightSpeed-1);root.addView(night);
+  nightLabel=label("Скорость в тихий период · "+nightSpeed+"/7",13);SeekBar night=new SeekBar(this);night.setMax(6);night.setProgress(nightSpeed-1);root.addView(night);
   night.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){nightSpeed=n+1;persistAutomation();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
  }
  void show(JSONObject d){
