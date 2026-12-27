@@ -1,14 +1,14 @@
 package com.jachimovic.smart;
 import android.app.*;import android.os.*;import android.widget.*;import android.graphics.Color;import org.json.*;import java.net.*;import java.io.*;import java.util.concurrent.*;
 public class MainActivity extends Activity {
- LinearLayout root; TextView status,lastUpdated,scheduleInfo; EditText phone,code; String token="",number="",refresh=""; boolean busy=false; final java.util.LinkedHashMap<String,Object> pending=new java.util.LinkedHashMap<>(); String commandError=""; Dial heatDial; SeekBar fanBar; boolean draggingFan=false; TextView readings; Handler timer=new Handler(); int id; JSONObject settings,device; ExecutorService worker=Executors.newSingleThreadExecutor();
+ LinearLayout root; TextView status,lastUpdated,scheduleInfo; EditText phone,code; String token="",number="",refresh=""; boolean busy=false; final java.util.LinkedHashMap<String,Object> pending=new java.util.LinkedHashMap<>(); String commandError=""; Dial heatDial; SeekBar fanBar; boolean draggingFan=false; TextView readings; Handler timer=new Handler(); int id=-1; JSONObject settings,device; ExecutorService worker=Executors.newSingleThreadExecutor();
  final int bgColor=Color.rgb(12,16,24),accentColor=Color.rgb(105,190,255);
  final java.util.ArrayList<Float> humidityHistory=new java.util.ArrayList<>(),co2History=new java.util.ArrayList<>();
  volatile boolean autoCo2=false,scheduleEnabled=false; int daySpeed=2,nightSpeed=1,scheduleStart=22*60,scheduleEnd=7*60;
  static final long AUTO_SWITCH_COOLDOWN_MS=60_000; long lastAutoSwitchAt=0; int pendingAutoSpeed=-1,pendingAutoSamples=0;
  TrendChart humidityChart,co2Chart; Button scheduleLabel;
  JSONObject obj(Object... a)throws Exception{JSONObject j=new JSONObject();for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);return j;}
- String req(String method,String path,JSONObject body)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL("https://api.iot.atmeex.com"+path).openConnection();try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setRequestMethod(method);c.setRequestProperty("Accept","application/json");if(!token.isEmpty()&&!path.startsWith("/auth/"))c.setRequestProperty("Authorization","Bearer "+token);if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");try(OutputStream o=c.getOutputStream()){o.write(body.toString().getBytes("UTF-8"));}}int n=c.getResponseCode();if(n==401&&!path.startsWith("/auth/")&&!refresh.isEmpty()){c.disconnect();String old=refresh;refresh="";JSONObject t=new JSONObject(req("POST","/auth/signin",obj("grant_type","refresh_token","refresh_token",old)));token=t.getString("access_token");refresh=t.getString("refresh_token");save();return req(method,path,body);}if(n<200||n>=300)throw new IOException("HTTP "+n);try(InputStream in=c.getInputStream()){return new String(in.readAllBytes(),"UTF-8");}}finally{c.disconnect();}}
+ String req(String method,String path,JSONObject body)throws Exception{return CloudApi.request(this,method,path,body);}
  interface Job{void run()throws Exception;}
  void work(Job j){if(busy)return;busy=true;status.setText("Обновление…");worker.execute(()->{try{j.run();}catch(Exception e){runOnUiThread(()->status.setText("Ошибка: "+e.getMessage()));}finally{runOnUiThread(()->{busy=false;drainCommands();});}});}
  JSONObject fetchDevice(int target)throws Exception{JSONArray a=new JSONArray(req("GET","/devices",null));for(int i=0;i<a.length();i++){JSONObject d=a.getJSONObject(i);if(d.optInt("id")==target)return d;}throw new IOException("Устройство не найдено в ответе API");}
@@ -17,52 +17,30 @@ public class MainActivity extends Activity {
  String updateTime(){return "Последнее обновление: "+new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date());}
  static int co2FanSpeed(int ppm){if(ppm<800)return 0;if(ppm<1000)return 1;if(ppm<1200)return 3;return 5;}
  void resetPendingAuto(){pendingAutoSpeed=-1;pendingAutoSamples=0;}
- void base(){pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(24),dp(18),dp(30));s.setBackgroundColor(bgColor);root.setBackgroundColor(bgColor);s.addView(root);setContentView(s);TextView brand=label("JACHIMOVIČ  /  SMART 5.2",19);brand.setTextColor(accentColor);status=label("",14);}
+ void base(){pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(24),dp(18),dp(30));s.setBackgroundColor(bgColor);root.setBackgroundColor(bgColor);s.addView(root);setContentView(s);TextView brand=label("JACHIMOVIČ  /  SMART 5.3",19);brand.setTextColor(accentColor);status=label("",14);}
  TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.rgb(239,243,250));v.setPadding(0,dp(9),0,dp(9));v.setMaxLines(3);root.addView(v);return v;}
  Button btn(String t,Runnable r){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(Color.rgb(231,240,251));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Color.rgb(31,48,68));bg.setCornerRadius(dp(16));bg.setStroke(dp(1),Color.rgb(49,67,89));b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(6));root.addView(b,lp);b.setOnClickListener(v->r.run());if(t.equals("Расписание включено")||t.equals("Включить расписание"))scheduleLabel=b;return b;}
- javax.crypto.SecretKey key()throws Exception{java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(!ks.containsAlias("smart_session")){javax.crypto.KeyGenerator g=javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore");g.init(new android.security.keystore.KeyGenParameterSpec.Builder("smart_session",3).setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());g.generateKey();}return (javax.crypto.SecretKey)ks.getKey("smart_session",null);}
- void save()throws Exception{javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");c.init(1,key());byte[] enc=c.doFinal(obj("access",token,"refresh",refresh).toString().getBytes("UTF-8"));getPreferences(0).edit().putString("iv",android.util.Base64.encodeToString(c.getIV(),2)).putString("session",android.util.Base64.encodeToString(enc,2)).apply();}
- void restore()throws Exception{String v=getPreferences(0).getString("session","");if(v.isEmpty())return;javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");c.init(2,key(),new javax.crypto.spec.GCMParameterSpec(128,android.util.Base64.decode(getPreferences(0).getString("iv",""),2)));JSONObject j=new JSONObject(new String(c.doFinal(android.util.Base64.decode(v,2)),"UTF-8"));token=j.getString("access");refresh=j.getString("refresh");}
- public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(bgColor);getWindow().setNavigationBarColor(bgColor);android.content.SharedPreferences p=getPreferences(0);autoCo2=p.getBoolean("auto_co2",false);scheduleEnabled=p.getBoolean("schedule_enabled",false);if(autoCo2&&scheduleEnabled){scheduleEnabled=false;p.edit().putBoolean("schedule_enabled",false).apply();}daySpeed=p.getInt("day_speed",2);nightSpeed=p.getInt("night_speed",1);scheduleStart=p.getInt("schedule_start",22*60);scheduleEnd=p.getInt("schedule_end",7*60);lastAutoSwitchAt=p.getLong("auto_last_switch",0);login();try{restore();if(!token.isEmpty())work(()->devices());}catch(Exception e){status.setText("Войдите повторно");}}
- @Override protected void onResume(){super.onResume();timer.postDelayed(tick,15000);}
+ void save()throws Exception{CloudApi.save(this,token,refresh);}
+ void restore()throws Exception{JSONObject j=CloudApi.restore(this);token=j.optString("access","");refresh=j.optString("refresh","");}
+ public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(bgColor);getWindow().setNavigationBarColor(bgColor);android.content.SharedPreferences p=CloudApi.prefs(this);autoCo2=p.getBoolean("auto_co2",false);scheduleEnabled=p.getBoolean("schedule_enabled",false);if(autoCo2&&scheduleEnabled){scheduleEnabled=false;p.edit().putBoolean("schedule_enabled",false).apply();}daySpeed=p.getInt("day_speed",2);nightSpeed=p.getInt("night_speed",1);scheduleStart=p.getInt("schedule_start",22*60);scheduleEnd=p.getInt("schedule_end",7*60);lastAutoSwitchAt=p.getLong("auto_last_switch",0);login();try{restore();if(!token.isEmpty())work(()->devices());}catch(Exception e){status.setText("Войдите повторно");}}
+ @Override protected void onResume(){super.onResume();reloadAutomation();if(readings!=null)syncBackground();timer.removeCallbacks(tick);timer.postDelayed(tick,15000);}
  @Override protected void onPause(){timer.removeCallbacks(tick);super.onPause();}
  Runnable tick=new Runnable(){public void run(){
+  reloadAutomation();
   if(readings!=null&&!busy&&!token.isEmpty()){
-   int target=id;TextView view=readings;boolean useAuto=autoCo2,useSchedule=scheduleEnabled;
+   int target=id;TextView view=readings;
    work(()->{
-    JSONObject current=fetchDevice(target),condition=current.optJSONObject("condition"),st=current.optJSONObject("settings");
-    if(st==null)throw new IOException("API не вернул настройки вентилятора");
-    int actual=st.optInt("u_fan_speed",-1);JSONObject fresh=current;boolean commandVerified=false;
-    if(useAuto&&!useSchedule&&condition!=null){
-     int ppm=condition.optInt("co2_ppm",-1);
-     if(ppm>=0){
-      int desired=co2FanSpeed(ppm);
-      if(actual==desired)resetPendingAuto();
-      else{
-       if(pendingAutoSpeed==desired)pendingAutoSamples++;else{pendingAutoSpeed=desired;pendingAutoSamples=1;}
-       long now=System.currentTimeMillis();
-       if(pendingAutoSamples>=2&&now-lastAutoSwitchAt>=AUTO_SWITCH_COOLDOWN_MS){
-        lastAutoSwitchAt=now;getPreferences(0).edit().putLong("auto_last_switch",lastAutoSwitchAt).apply();
-        fresh=setAndVerify(target,"u_fan_speed",desired);resetPendingAuto();commandVerified=true;
-       }
-      }
-     }else resetPendingAuto();
-    }else if(useSchedule&&!useAuto){
-     resetPendingAuto();int desired=scheduleSpeed();
-     if(desired>=0&&actual!=desired){fresh=setAndVerify(target,"u_fan_speed",desired);commandVerified=true;}
-    }else resetPendingAuto();
-    JSONObject result=fresh;final String pollStatus=commandVerified?"Команда скорости подтверждена API":"Облако подключено · данные обновлены";
-    runOnUiThread(()->{if(readings==view){device=result;settings=result.optJSONObject("settings");view.setText(summary(result));highlight(result);addSample(result);syncControls();status.setText(commandError.isEmpty()?pollStatus:commandError);if(lastUpdated!=null)lastUpdated.setText(updateTime());}});
+    JSONObject result=fetchDevice(target);
+    runOnUiThread(()->{if(readings==view){device=result;settings=result.optJSONObject("settings");view.setText(summary(result));highlight(result);addSample(result);syncControls();String automation=CloudApi.prefs(MainActivity.this).getString("automation_status","");status.setText(commandError.isEmpty()?(automation.isEmpty()?"Облако подключено · данные обновлены":automation):commandError);if(lastUpdated!=null)lastUpdated.setText(updateTime());}});
    });
   }
   timer.postDelayed(this,15000);
  }};
- int scheduleSpeed(){java.util.Calendar c=java.util.Calendar.getInstance();int now=c.get(java.util.Calendar.HOUR_OF_DAY)*60+c.get(java.util.Calendar.MINUTE);boolean active=scheduleStart>scheduleEnd?(now>=scheduleStart||now<scheduleEnd):(now>=scheduleStart&&now<scheduleEnd);return Math.max(0,(active?nightSpeed:daySpeed)-1);}
  void addSample(JSONObject d){JSONObject c=d.optJSONObject("condition");if(c==null)return;double h=c.optDouble("hum_room",Double.NaN),co=c.optDouble("co2_ppm",Double.NaN);if(!Double.isNaN(h))addHistory(humidityHistory,(float)h);if(!Double.isNaN(co))addHistory(co2History,(float)co);if(humidityChart!=null)humidityChart.invalidate();if(co2Chart!=null)co2Chart.invalidate();}
  void addHistory(java.util.ArrayList<Float> values,float value){values.add(value);if(values.size()>48)values.remove(0);}
  String summary(JSONObject d){JSONObject c=d.optJSONObject("condition"),s=d.optJSONObject("settings");return (c==null?"Нет показаний": "CO₂   "+c.optString("co2_ppm","—")+" ppm     •     Влажность   "+c.optString("hum_room","—")+"%")+(s==null?"":"\nВентилятор: "+(s.optBoolean("u_pwr_on")?"включён":"выключен")+"   •   Скорость "+(s.optInt("u_fan_speed")+1)+"/7\nНагрев: "+(s.optInt("u_temp_room")==-1000?"выключен":(s.optInt("u_temp_room")/10.0)+" °C")+"   •   Режим: "+(s.optInt("u_damp_pos")==0?"приток":s.optInt("u_damp_pos")==1?"смешанный":"рециркуляция"));}
  void login(){base();label("Вход в Atmeex",20);phone=new EditText(this);phone.setHint("+7…");phone.setInputType(3);root.addView(phone);code=new EditText(this);code.setHint("Код из СМС");code.setInputType(2);root.addView(code);btn("Получить код",()->{number=phone.getText().toString().trim();if(!number.matches("\\+?[0-9]{8,15}")){status.setText("Введите номер");return;}work(()->{req("POST","/auth/signup",obj("grant_type","phone_code","phone",number));runOnUiThread(()->status.setText("Введите код из СМС"));});});btn("Войти",()->{String p=phone.getText().toString().trim(),k=code.getText().toString().trim();work(()->{JSONObject j=new JSONObject(req("POST","/auth/signin",obj("grant_type","phone_code","phone",p,"phone_code",k)));token=j.getString("access_token");refresh=j.getString("refresh_token");save();devices();});});}
- void devices()throws Exception{JSONArray a=new JSONArray(req("GET","/devices",null));runOnUiThread(()->{base();label("Мои устройства",20);if(a.length()==0)status.setText("Устройства не найдены");for(int i=0;i<a.length();i++){JSONObject d=a.optJSONObject(i);if(d!=null)btn(d.optString("name","Airnanny"),()->show(d));}btn("Выйти",()->{token="";refresh="";getPreferences(0).edit().clear().apply();login();});});}
+ void devices()throws Exception{JSONArray a=new JSONArray(req("GET","/devices",null));runOnUiThread(()->{base();label("Мои устройства",20);if(a.length()==0)status.setText("Устройства не найдены");for(int i=0;i<a.length();i++){JSONObject d=a.optJSONObject(i);if(d!=null)btn(d.optString("name","Airnanny"),()->show(d));}btn("Выйти",()->{disableAutomation();token="";refresh="";CloudApi.prefs(this).edit().clear().apply();login();});});}
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  int heat=100; java.util.Map<Integer,Button> modeButtons=new java.util.HashMap<>();
  void highlight(JSONObject d){JSONObject st=d.optJSONObject("settings");if(st==null)return;for(java.util.Map.Entry<Integer,Button> e:modeButtons.entrySet()){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setCornerRadius(dp(14));bg.setColor(e.getKey()==st.optInt("u_damp_pos",-1)?Color.rgb(0,115,130):Color.rgb(30,58,86));e.getValue().setBackground(bg);}}
@@ -83,11 +61,53 @@ public class MainActivity extends Activity {
  }
  void chart(String title,java.util.ArrayList<Float> values,String unit,float min,float max,int color){label(title,16);TrendChart v=new TrendChart(values,unit,min,max,color);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(132));lp.setMargins(0,0,0,dp(10));root.addView(v,lp);if(unit.equals("%"))humidityChart=v;else co2Chart=v;}
  void setActive(Button b,boolean active){android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(active?Color.rgb(31,101,78):Color.rgb(31,48,68));bg.setCornerRadius(dp(16));bg.setStroke(dp(1),active?Color.rgb(58,145,110):Color.rgb(49,67,89));b.setBackground(bg);}
- void persistAutomation(){getPreferences(0).edit().putBoolean("auto_co2",autoCo2).putBoolean("schedule_enabled",scheduleEnabled).putInt("day_speed",daySpeed).putInt("night_speed",nightSpeed).putInt("schedule_start",scheduleStart).putInt("schedule_end",scheduleEnd).apply();if(automaticLabel[0]!=null){automaticLabel[0].setText(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена");setActive(automaticLabel[0],autoCo2);}if(scheduleLabel!=null){scheduleLabel.setText(scheduleEnabled?"Расписание включено":"Включить расписание");setActive(scheduleLabel,scheduleEnabled);}if(scheduleInfo!=null)scheduleInfo.setText(scheduleDescription());}
- void toggleAuto(){if(busy){status.setText("Дождитесь ответа API перед сменой режима");return;}autoCo2=!autoCo2;if(autoCo2)scheduleEnabled=false;resetPendingAuto();persistAutomation();}
- void toggleSchedule(){if(busy){status.setText("Дождитесь ответа API перед сменой режима");return;}scheduleEnabled=!scheduleEnabled;if(scheduleEnabled)autoCo2=false;resetPendingAuto();persistAutomation();}
+ void renderAutomation(){
+  if(automaticLabel[0]!=null){automaticLabel[0].setText(autoCo2?"Автовентиляция по CO₂ · включена":"Автовентиляция по CO₂ · выключена");setActive(automaticLabel[0],autoCo2);}
+  if(scheduleLabel!=null){scheduleLabel.setText(scheduleEnabled?"Расписание включено":"Включить расписание");setActive(scheduleLabel,scheduleEnabled);}
+  if(scheduleInfo!=null)scheduleInfo.setText(scheduleDescription());
+ }
+ void reloadAutomation(){
+  android.content.SharedPreferences p=CloudApi.prefs(this);
+  boolean co=p.getBoolean("auto_co2",false),sc=p.getBoolean("schedule_enabled",false);
+  if(autoCo2!=co||scheduleEnabled!=sc){autoCo2=co;scheduleEnabled=sc;renderAutomation();}
+ }
+ void persistAutomation(){CloudApi.prefs(this).edit().putBoolean("auto_co2",autoCo2).putBoolean("schedule_enabled",scheduleEnabled).putInt("day_speed",daySpeed).putInt("night_speed",nightSpeed).putInt("schedule_start",scheduleStart).putInt("schedule_end",scheduleEnd).apply();renderAutomation();}
+ boolean visibleNotifications(){return getSystemService(NotificationManager.class).areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED);}
+ void disableAutomation(){
+  autoCo2=false;scheduleEnabled=false;resetPendingAuto();persistAutomation();stopService(new android.content.Intent(this,AutomationService.class));
+ }
+ void syncBackground(){
+  if(!autoCo2&&!scheduleEnabled){stopService(new android.content.Intent(this,AutomationService.class));return;}
+  if(id<0||!visibleNotifications()) {disableAutomation();status.setText("Разрешите уведомления для фоновой автоматики");return;}
+  if(CloudApi.prefs(this).getInt("automation_device_id",-1)!=id){disableAutomation();return;}
+  try{startForegroundService(new android.content.Intent(this,AutomationService.class));}
+  catch(RuntimeException e){disableAutomation();status.setText("Не удалось запустить фоновую автоматику");}
+ }
+ int pendingMode=0;
+ void chooseAutomation(int mode){
+  if(busy){status.setText("Дождитесь ответа API перед сменой режима");return;}
+  reloadAutomation();
+  if((mode==1&&autoCo2)||(mode==2&&scheduleEnabled)){disableAutomation();return;}
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   pendingMode=mode;requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},530);return;
+  }
+  if(!visibleNotifications()){status.setText("Разрешите уведомления в настройках Android");return;}
+  enableAutomation(mode);
+ }
+ void enableAutomation(int mode){
+  if(id<0||readings==null||!visibleNotifications())return;
+  autoCo2=mode==1;scheduleEnabled=mode==2;resetPendingAuto();
+  CloudApi.prefs(this).edit().putInt("automation_device_id",id).apply();
+  persistAutomation();syncBackground();
+ }
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(request,permissions,results);
+  if(request==530){int mode=pendingMode;pendingMode=0;if(mode!=0&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)enableAutomation(mode);else status.setText("Фоновая автоматика не запущена: нужны уведомления");}
+ }
+ void toggleAuto(){chooseAutomation(1);}
+ void toggleSchedule(){chooseAutomation(2);}
  String clock(int value){return String.format(java.util.Locale.getDefault(),"%02d:%02d",value/60,value%60);}
- String scheduleDescription(){return scheduleEnabled?"Ежедневно · тихий период "+clock(scheduleStart)+"–"+clock(scheduleEnd)+" · "+nightSpeed+"/7\nРаботает при открытом приложении.":(autoCo2?"Расписание выключено · управление по CO₂ активно.":"Расписание выключено.");}
+ String scheduleDescription(){return scheduleEnabled?"Ежедневно · тихий период "+clock(scheduleStart)+"–"+clock(scheduleEnd)+" · "+nightSpeed+"/7\nРаботает в фоне, пока включено уведомление.":(autoCo2?"Расписание выключено · управление по CO₂ активно.":"Расписание выключено.");}
  void scheduleControls(){
   label("Расписание вентиляции",18);scheduleInfo=label(scheduleDescription(),13);
   btn(scheduleEnabled?"Расписание включено":"Включить расписание",this::toggleSchedule);
@@ -99,7 +119,7 @@ public class MainActivity extends Activity {
   night.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){nightSpeed=n+1;persistAutomation();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
  }
  void show(JSONObject d){
-  id=d.optInt("id");device=d;settings=d.optJSONObject("settings");humidityHistory.clear();co2History.clear();base();
+  id=d.optInt("id",-1);reloadAutomation();if((autoCo2||scheduleEnabled)&&CloudApi.prefs(this).getInt("automation_device_id",-1)!=id)disableAutomation();device=d;settings=d.optJSONObject("settings");humidityHistory.clear();co2History.clear();base();
   label("Управление климатом",25);label("AIRNANNY  ·  "+d.optString("name","A7"),15);
   readings=label(summary(d),16);status.setText("Облако подключено · автообновление");lastUpdated=label(updateTime(),12);
   heat=settings==null?100:Math.max(100,Math.min(300,settings.optInt("u_temp_room",100)));
@@ -115,12 +135,12 @@ public class MainActivity extends Activity {
   automaticLabel[0]=automatic;if(autoCo2)setActive(automatic,true);
   label("Скорость по CO₂: <800 → 1/7, 800–999 → 2/7, 1000–1199 → 4/7, ≥1200 → 6/7.",13);
   label("Показатели и история",18);chart("Влажность · %",humidityHistory,"%",0,100,Color.rgb(86,205,184));chart("CO₂ · ppm",co2History,"ppm",400,2500,accentColor);
-  scheduleControls();label("Автоматика CO₂ и расписание взаимоисключающие.",12);
+  scheduleControls();label("Автоматика CO₂ и расписание взаимоисключающие. Для работы в фоне нужно уведомление. Остановка через уведомление или ручную настройку.",12);
   label("Увлажнитель и отдельный режим устройства «Ночь» не показаны: команда для них не подтверждена API.",12);
-  btn("Мои устройства",()->work(()->devices()));addSample(d);
+  btn("Мои устройства",()->work(()->devices()));addSample(d);if(autoCo2||scheduleEnabled)syncBackground();
  }
  Button[] automaticLabel=new Button[1];
  void syncControls(){if(settings==null)return;if(!pending.containsKey("u_temp_room")){int h=settings.optInt("u_temp_room",100);heat=Math.max(100,Math.min(300,h));if(heatDial!=null)heatDial.invalidate();}if(fanBar!=null&&!draggingFan&&!pending.containsKey("u_fan_speed"))fanBar.setProgress(Math.max(0,Math.min(6,settings.optInt("u_fan_speed"))));}
- void send(String key,Object value){pending.put(key,value);commandError="";if(autoCo2||scheduleEnabled){autoCo2=false;scheduleEnabled=false;resetPendingAuto();persistAutomation();}if(busy)status.setText("Команда в очереди");drainCommands();}
+ void send(String key,Object value){pending.put(key,value);commandError="";reloadAutomation();if(autoCo2||scheduleEnabled)disableAutomation();if(busy)status.setText("Команда в очереди");drainCommands();}
  void drainCommands(){if(busy||pending.isEmpty()||readings==null)return;String key=pending.keySet().iterator().next();Object value=pending.remove(key);int target=id;work(()->{try{JSONObject confirmed=setAndVerify(target,key,value);runOnUiThread(()->{if(id==target&&readings!=null){device=confirmed;settings=confirmed.optJSONObject("settings");readings.setText(summary(confirmed));highlight(confirmed);syncControls();commandError="";status.setText("Команда подтверждена API");if(lastUpdated!=null)lastUpdated.setText(updateTime());addSample(confirmed);}});}catch(Exception e){JSONObject fresh=null;try{fresh=fetchDevice(target);}catch(Exception ignored){}final JSONObject actual=fresh;runOnUiThread(()->{if(id==target&&readings!=null){if(actual!=null){device=actual;settings=actual.optJSONObject("settings");readings.setText(summary(actual));highlight(actual);if(lastUpdated!=null)lastUpdated.setText(updateTime());}syncControls();commandError="Команда не подтверждена: "+e.getMessage();status.setText(commandError);}});}});}
 }

@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'com.jachimovic.smart'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.smart.v5_2_test'; minSdk 26; targetSdk 34; versionCode 52; versionName '5.2-test' } }
+android { namespace 'com.jachimovic.smart'; compileSdk 35; defaultConfig { applicationId 'com.jachimovic.smart.v5_3_test'; minSdk 26; targetSdk 34; versionCode 53; versionName '5.3-test' } }
