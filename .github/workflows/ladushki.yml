@@ -1,0 +1,36 @@
+name: Druzya Ladushki APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-ladushki/**'
+      - '.github/workflows/ladushki.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: node android-ladushki/test-game.cjs
+      - name: Test browser interaction (if available)
+        run: |
+          if command -v google-chrome >/dev/null; then node android-ladushki/test-ui.cjs; else echo "Chrome unavailable; browser test skipped"; fi
+      - run: gradle -p android-ladushki :app:assembleRelease
+      - name: Prepare APK and signing tools
+        run: |
+          mkdir -p signing-input
+          cp android-ladushki/app/build/outputs/apk/release/app-release-unsigned.apk signing-input/
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -1)"
+          test -f "$signer"
+          cp "$signer" signing-input/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LadushkiUnsigned
+          path: signing-input/
+          if-no-files-found: error
