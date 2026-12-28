@@ -9,6 +9,14 @@ try{
   for(let n=0;n<5;n++){
    const buttons=document.querySelectorAll('.answer');
    if(buttons.length!==3)throw Error('choice count');
+   if(mode==='count'){
+    const apples=document.querySelectorAll('#art .apple');
+    if(apples.length!==Number(q.answer[0]))throw Error('incorrect apple count');
+    for(const a of apples){
+      const body=a.querySelector('.apple-body');
+      if(!body||body.getAttribute('fill')!=='#E83E34'||getComputedStyle(body).fill!=='rgb(232, 62, 52)'||a.querySelector('[id]')||a.innerHTML.includes('url(#'))throw Error('apple body fill regression');
+    }
+   }
    buttons[q.choices.findIndex(x=>x[0]!==q.answer[0])].click();
    if(stars!==n)throw Error('wrong choice scored');
    buttons[q.choices.findIndex(x=>x[0]===q.answer[0])].click();
