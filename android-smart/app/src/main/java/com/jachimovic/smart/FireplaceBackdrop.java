@@ -30,7 +30,7 @@ final class FireplaceBackdrop extends TextureView implements TextureView.Surface
   wanted=active;int prior=volume;volume=Math.max(0,Math.min(100,level));
   if(!wanted){stopPlayer();return;}
   if(player==null&&isAvailable())preparePlayer();
-  else if(prepared){if(volume==0)abandonFocus();else if(prior==0)requestFocus();applyVolume();}
+  else if(prepared){if(volume==0)abandonFocus();else if(prior==0)requestAmbientAudioFocus();applyVolume();}
  }
  private void preparePlayer(){
   if(disposed||!wanted||player!=null||!isAvailable())return;
@@ -40,7 +40,7 @@ final class FireplaceBackdrop extends TextureView implements TextureView.Surface
    p.setAudioAttributes(attributes);p.setSurface(surface);p.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());p.setLooping(true);p.setVolume(0,0);
    p.setOnVideoSizeChangedListener((mp,w,h)->{if(mp==player&&w>0&&h>0){videoW=w;videoH=h;crop();}});
    p.setOnInfoListener((mp,what,extra)->{if(mp==player&&wanted&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)setAlpha(1f);return false;});
-   p.setOnPreparedListener(mp->{if(mp!=player||!wanted||disposed)return;prepared=true;crop();requestFocus();applyVolume();try{mp.start();}catch(IllegalStateException e){stopPlayer();}});
+   p.setOnPreparedListener(mp->{if(mp!=player||!wanted||disposed)return;prepared=true;crop();requestAmbientAudioFocus();applyVolume();try{mp.start();}catch(IllegalStateException e){stopPlayer();}});
    p.setOnErrorListener((mp,what,extra)->{if(mp==player)stopPlayer();return true;});
    p.prepareAsync();
   }catch(Exception e){stopPlayer();}
@@ -50,7 +50,7 @@ final class FireplaceBackdrop extends TextureView implements TextureView.Surface
   float ratio=(videoW/(float)videoH)/(w/(float)h);
   Matrix transform=new Matrix();transform.setScale(Math.max(1f,ratio),Math.max(1f,1f/ratio),w/2f,h/2f);setTransform(transform);
  }
- private void requestFocus(){
+ private void requestAmbientAudioFocus(){
   if(volume==0||audio==null||focusRequested||!wanted)return;
   focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
    if(disposed||!wanted||!focusRequested)return;
@@ -73,5 +73,5 @@ final class FireplaceBackdrop extends TextureView implements TextureView.Surface
  @Override public void onSurfaceTextureAvailable(SurfaceTexture texture,int width,int height){crop();if(wanted)preparePlayer();}
  @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int width,int height){crop();}
  @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture){stopPlayer();return true;}
- @Override public void onSurfaceTextureUpdated(SurfaceTexture texture){}
+ @Override public void onSurfaceTextureUpdated(SurfaceTexture texture){if(wanted&&prepared&&getAlpha()==0f)setAlpha(1f);}
 }
