@@ -5,9 +5,10 @@ public class MainActivity extends Activity {
  int bgColor,accentColor,cardColor,mutedColor,glassTop,glassBottom,glassBorder,activeTop,activeBottom,scrimColor;
  boolean liveMotion=true,screenResumed=false;
  FanGlyph fanGlyph; HumWave humWave; TextView fanSpeedLabel;
- static final int PERSONAL_THEME=6,PHOTO_REQUEST=601;
+ static final int PERSONAL_THEME=6,LIVE_FIRE_THEME=7,PHOTO_REQUEST=601;
+ FireplaceBackdrop fireplaceBackdrop;
  android.graphics.Bitmap personalPhoto; boolean photoImporting=false;
- int themeIndex=0,selectedTab=0; final String[] themeNames={"Тёплый очаг","Зимний уют","Тихий дом","Ночной мегаполис","Альпийское шале","Тропический рай","Наш дом"}; final int[] wallpapers={R.drawable.cozy_01,R.drawable.cozy_02,R.drawable.cozy_03,R.drawable.cozy_04,R.drawable.cozy_05,R.drawable.cozy_06};
+ int themeIndex=0,selectedTab=0; final String[] themeNames={"Тёплый очаг","Зимний уют","Тихий дом","Ночной мегаполис","Альпийское шале","Тропический рай","Наш дом","Вечер у камина"}; final int[] wallpapers={R.drawable.cozy_01,R.drawable.cozy_02,R.drawable.cozy_03,R.drawable.cozy_04,R.drawable.cozy_05,R.drawable.cozy_06};
  TextView heatStateLabel; LinearLayout humidQuick; final java.util.ArrayList<ExtraChoice> humidQuickChoices=new java.util.ArrayList<>(); Switch powerSwitch; boolean updatingPower=false,previewHeat=false; Button[] speedButtons=new Button[7];
  final java.util.ArrayList<Float> humidityHistory=new java.util.ArrayList<>(),co2History=new java.util.ArrayList<>();
  volatile boolean autoCo2=false,scheduleEnabled=false,monitoring=false; int alertThreshold=1200;
@@ -25,7 +26,7 @@ public class MainActivity extends Activity {
  String updateTime(){return "Последнее обновление: "+new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date());}
  static int co2FanSpeed(int ppm){if(ppm<800)return 0;if(ppm<1000)return 1;if(ppm<1200)return 3;return 5;}
  void resetPendingAuto(){pendingAutoSpeed=-1;pendingAutoSamples=0;}
- void base(){readTheme();fanGlyph=null;humWave=null;fanSpeedLabel=null;pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;startLabel=null;endLabel=null;dayLabel=null;nightLabel=null;monitorLabel=null;thresholdLabel=null;extraPanel=null;historySummary=null;heatStateLabel=null;humidQuick=null;humidQuickChoices.clear();powerSwitch=null;previewHeat=false;speedButtons=new Button[7];co2Card=null;humidityCard=null;fanCard=null;heatCard=null;deviceCard=null;humidState=null;nightState=null;extraChoices.clear();pages=new LinearLayout[4];tabs=new Button[4];bodyScroll=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(16),dp(16),dp(20));s.setBackgroundColor(Color.TRANSPARENT);root.setBackgroundColor(Color.TRANSPARENT);s.addView(root);setThemedContent(s);LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);header.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout brandBox=new LinearLayout(this);brandBox.setOrientation(1);brandBox.setPadding(dp(12),0,0,0);header.addView(brandBox,new LinearLayout.LayoutParams(0,-2,1));TextView brand=new TextView(this);brand.setText("JACHIMOVIČ");brand.setTextColor(Color.WHITE);brand.setTextSize(20);brand.setTypeface(android.graphics.Typeface.DEFAULT,1);brandBox.addView(brand);TextView subtitle=new TextView(this);subtitle.setText("SMART 6.1 LIVE PRO  ·  "+themeNames[themeIndex].toUpperCase(java.util.Locale.ROOT));subtitle.setTextColor(accentColor);subtitle.setTextSize(12);brandBox.addView(subtitle);status=label("",13);status.setTextColor(accentColor);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(glass(false,dp(14)));}
+ void base(){readTheme();fanGlyph=null;humWave=null;fanSpeedLabel=null;pending.clear();commandError="";heatDial=null;fanBar=null;draggingFan=false;readings=null;lastUpdated=null;scheduleInfo=null;device=null;humidityChart=null;co2Chart=null;scheduleLabel=null;startLabel=null;endLabel=null;dayLabel=null;nightLabel=null;monitorLabel=null;thresholdLabel=null;extraPanel=null;historySummary=null;heatStateLabel=null;humidQuick=null;humidQuickChoices.clear();powerSwitch=null;previewHeat=false;speedButtons=new Button[7];co2Card=null;humidityCard=null;fanCard=null;heatCard=null;deviceCard=null;humidState=null;nightState=null;extraChoices.clear();pages=new LinearLayout[4];tabs=new Button[4];bodyScroll=null;automaticLabel[0]=null;modeButtons.clear();ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(16),dp(16),dp(20));s.setBackgroundColor(Color.TRANSPARENT);root.setBackgroundColor(Color.TRANSPARENT);s.addView(root);setThemedContent(s);LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);header.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));LinearLayout brandBox=new LinearLayout(this);brandBox.setOrientation(1);brandBox.setPadding(dp(12),0,0,0);header.addView(brandBox,new LinearLayout.LayoutParams(0,-2,1));TextView brand=new TextView(this);brand.setText("JACHIMOVIČ");brand.setTextColor(Color.WHITE);brand.setTextSize(20);brand.setTypeface(android.graphics.Typeface.DEFAULT,1);brandBox.addView(brand);TextView subtitle=new TextView(this);subtitle.setText("SMART 6.2 LIVE PRO  ·  "+themeNames[themeIndex].toUpperCase(java.util.Locale.ROOT));subtitle.setTextColor(accentColor);subtitle.setTextSize(12);brandBox.addView(subtitle);status=label("",13);status.setTextColor(accentColor);status.setPadding(dp(10),dp(8),dp(10),dp(8));status.setBackground(glass(false,dp(14)));}
 
  void readTheme(){
   liveMotion=CloudApi.prefs(this).getBoolean("appearance_live_motion",true);
@@ -35,22 +36,26 @@ public class MainActivity extends Activity {
   else if(themeIndex==1){bgColor=0xFF0B1728;accentColor=0xFFFFDDAA;mutedColor=0xFFC3D4E7;cardColor=0xFF192C47;glassTop=0xCF264361;glassBottom=0xB0112239;glassBorder=0x88BDD4EE;activeTop=0xE0836441;activeBottom=0xD0503E2A;scrimColor=0x51030916;}
   else if(themeIndex==2){bgColor=0xFF1A2417;accentColor=0xFFD4EDA9;mutedColor=0xFFD9E0C6;cardColor=0xFF223424;glassTop=0xCF435A3B;glassBottom=0xB0213223;glassBorder=0x88C7DFA9;activeTop=0xE0597845;activeBottom=0xD0355036;scrimColor=0x5E0B1209;}
   else if(themeIndex==3){bgColor=0xFF081826;accentColor=0xFF70E7FF;mutedColor=0xFFBCD9E9;cardColor=0xFF112D42;glassTop=0xE0214057;glassBottom=0xD0102236;glassBorder=0x887DCAE6;activeTop=0xE0367796;activeBottom=0xD018455F;scrimColor=0x64030916;}
-  else if(themeIndex==4){bgColor=0xFF24150C;accentColor=0xFFFFD27B;mutedColor=0xFFE7CBAC;cardColor=0xFF362013;glassTop=0xE0543826;glassBottom=0xD023150F;glassBorder=0x88F4C383;activeTop=0xE08F6535;activeBottom=0xD054321A;scrimColor=0x650D0804;}
+  else if(themeIndex==4||themeIndex==LIVE_FIRE_THEME){bgColor=0xFF24150C;accentColor=0xFFFFD27B;mutedColor=0xFFE7CBAC;cardColor=0xFF362013;glassTop=0xE0543826;glassBottom=0xD023150F;glassBorder=0x88F4C383;activeTop=0xE08F6535;activeBottom=0xD054321A;scrimColor=0x650D0804;}
   else if(themeIndex==5){bgColor=0xFF10251A;accentColor=0xFF9BFFB3;mutedColor=0xFFDAE9D5;cardColor=0xFF1A3927;glassTop=0xE02C5039;glassBottom=0xD011271A;glassBorder=0x888FC9A0;activeTop=0xE0448853;activeBottom=0xD0234B33;scrimColor=0x7506170B;}
   else{bgColor=0xFF172333;accentColor=0xFFFFC16E;mutedColor=0xFFF5DEC1;cardColor=0xFF26303D;glassTop=0xDD233142;glassBottom=0xCC121D29;glassBorder=0xAAC9A57A;activeTop=0xE0855A30;activeBottom=0xDC4D321B;scrimColor=0x120A131D;}
  }
  void setThemedContent(android.view.View content){
+  if(fireplaceBackdrop!=null){fireplaceBackdrop.dispose();fireplaceBackdrop=null;}
   android.widget.FrameLayout layer=new android.widget.FrameLayout(this);layer.setBackgroundColor(bgColor);
   ImageView wallpaper=new ImageView(this);
   if(themeIndex==PERSONAL_THEME){
    if(personalPhoto==null)personalPhoto=android.graphics.BitmapFactory.decodeFile(photoFile().getAbsolutePath());
    if(personalPhoto!=null){wallpaper.setImageBitmap(personalPhoto);wallpaper.setScaleType(CloudApi.prefs(this).getBoolean("appearance_photo_fill",false)?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);}
    else{wallpaper.setImageResource(wallpapers[0]);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);}
-  }else{wallpaper.setImageResource(wallpapers[themeIndex]);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);}
+  }else{wallpaper.setImageResource(themeIndex==LIVE_FIRE_THEME?R.drawable.fireplace_poster:wallpapers[themeIndex]);wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);}
   layer.addView(wallpaper,new android.widget.FrameLayout.LayoutParams(-1,-1));
+  if(themeIndex==LIVE_FIRE_THEME&&readings!=null){fireplaceBackdrop=new FireplaceBackdrop(this);layer.addView(fireplaceBackdrop,new android.widget.FrameLayout.LayoutParams(-1,-1));}
   android.view.View scrim=new android.view.View(this);scrim.setBackgroundColor(scrimColor);layer.addView(scrim,new android.widget.FrameLayout.LayoutParams(-1,-1));
-  layer.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(layer);
+  layer.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(layer);updateFireplace();
  }
+ void updateFireplace(){if(fireplaceBackdrop!=null)fireplaceBackdrop.setPlayback(screenResumed&&liveMotion,CloudApi.prefs(this).getInt("fireplace_volume",65));}
+ void chooseFireplaceVolume(){int current=CloudApi.prefs(this).getInt("fireplace_volume",65);final int[] level={current};LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(dp(20),dp(10),dp(20),dp(6));TextView value=new TextView(this);value.setText(current==0?"Звук выключен":current+"%");layout.addView(value);SeekBar slider=new SeekBar(this);slider.setMax(100);slider.setProgress(current);layout.addView(slider);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int n,boolean user){level[0]=n;value.setText(n==0?"Звук выключен":n+"%");if(user&&fireplaceBackdrop!=null)fireplaceBackdrop.setPlayback(screenResumed&&liveMotion,n);}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Звук камина").setView(layout).setPositiveButton("Сохранить",(d,w)->{CloudApi.prefs(this).edit().putInt("fireplace_volume",level[0]).apply();updateFireplace();}).setNegativeButton("Отмена",(d,w)->updateFireplace()).create();dialog.setOnCancelListener(d->updateFireplace());dialog.show();}
  android.graphics.drawable.GradientDrawable glass(boolean active,int radius){
   android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,active?new int[]{activeTop,activeBottom}:new int[]{glassTop,glassBottom});d.setCornerRadius(radius);d.setStroke(dp(1),active?accentColor:glassBorder);return d;
  }
@@ -89,17 +94,19 @@ public class MainActivity extends Activity {
  }
  void chooseTheme(){
   if(busy||!pending.isEmpty()||photoImporting){status.setText("Дождитесь завершения операции");return;}
-  String[] items=java.util.Arrays.copyOf(themeNames,themeNames.length+4);
+  String[] items=java.util.Arrays.copyOf(themeNames,themeNames.length+5);
   items[themeNames.length]="Выбрать фото из галереи";
   items[themeNames.length+1]=CloudApi.prefs(this).getBoolean("appearance_photo_fill",false)?"Фото · вписать целиком":"Фото · заполнить экран";
   items[themeNames.length+2]=liveMotion?"Анимация · выключить":"Анимация · включить";
   items[themeNames.length+3]="Удалить личное фото";
+  items[themeNames.length+4]="Звук камина · "+CloudApi.prefs(this).getInt("fireplace_volume",65)+"%";
   new AlertDialog.Builder(this).setTitle("Оформление").setSingleChoiceItems(items,themeIndex,(dialog,which)->{
    dialog.dismiss();
    if(which==themeNames.length){choosePhoto();return;}
    if(which==themeNames.length+1){CloudApi.prefs(this).edit().putBoolean("appearance_photo_fill",!CloudApi.prefs(this).getBoolean("appearance_photo_fill",false)).apply();if(themeIndex==PERSONAL_THEME)applyAppearance();return;}
-   if(which==themeNames.length+2){liveMotion=!liveMotion;CloudApi.prefs(this).edit().putBoolean("appearance_live_motion",liveMotion).apply();refreshMotion();return;}
+   if(which==themeNames.length+2){liveMotion=!liveMotion;CloudApi.prefs(this).edit().putBoolean("appearance_live_motion",liveMotion).apply();refreshMotion();updateFireplace();return;}
    if(which==themeNames.length+3){new AlertDialog.Builder(this).setTitle("Удалить личный фон?").setMessage("Будет удалена только копия из приложения. Оригинал в галерее останется.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{new android.util.AtomicFile(photoFile()).delete();personalPhoto=null;if(themeIndex==PERSONAL_THEME){CloudApi.prefs(this).edit().putInt("appearance_theme",0).apply();applyAppearance();}}).show();return;}
+   if(which==themeNames.length+4){chooseFireplaceVolume();return;}
    if(which==PERSONAL_THEME&&!photoFile().isFile()){choosePhoto();return;}
    if(which==themeIndex)return;
    CloudApi.prefs(this).edit().putInt("appearance_theme",which).apply();applyAppearance();
@@ -110,8 +117,9 @@ public class MainActivity extends Activity {
  void save()throws Exception{CloudApi.save(this,token,refresh);}
  void restore()throws Exception{JSONObject j=CloudApi.restore(this);token=j.optString("access","");refresh=j.optString("refresh","");}
  public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(bgColor);getWindow().setNavigationBarColor(bgColor);android.content.SharedPreferences p=CloudApi.prefs(this);autoCo2=p.getBoolean("auto_co2",false);scheduleEnabled=p.getBoolean("schedule_enabled",false);monitoring=p.getBoolean("monitoring_enabled",false);alertThreshold=p.getInt("alert_threshold",1200);if(autoCo2&&scheduleEnabled){scheduleEnabled=false;p.edit().putBoolean("schedule_enabled",false).apply();}daySpeed=p.getInt("day_speed",2);nightSpeed=p.getInt("night_speed",1);scheduleStart=p.getInt("schedule_start",22*60);scheduleEnd=p.getInt("schedule_end",7*60);lastAutoSwitchAt=p.getLong("auto_last_switch",0);login();try{restore();if(!token.isEmpty())work(()->devices());}catch(Exception e){status.setText("Войдите повторно");}}
- @Override protected void onResume(){super.onResume();screenResumed=true;refreshMotion();reloadAutomation();if(readings!=null)syncBackground();timer.removeCallbacks(tick);timer.postDelayed(tick,15000);}
- @Override protected void onPause(){screenResumed=false;timer.removeCallbacks(tick);super.onPause();}
+ @Override protected void onResume(){super.onResume();screenResumed=true;refreshMotion();updateFireplace();reloadAutomation();if(readings!=null)syncBackground();timer.removeCallbacks(tick);timer.postDelayed(tick,15000);}
+ @Override protected void onPause(){screenResumed=false;updateFireplace();timer.removeCallbacks(tick);super.onPause();}
+ @Override protected void onDestroy(){if(fireplaceBackdrop!=null){fireplaceBackdrop.dispose();fireplaceBackdrop=null;}super.onDestroy();}
  Runnable tick=new Runnable(){public void run(){
   reloadAutomation();
   if(readings!=null&&!busy&&!token.isEmpty()){
