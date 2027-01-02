@@ -2,6 +2,9 @@ plugins { id 'com.android.application' }
 android {
   namespace 'com.jachimovic.books'
   compileSdk 35
-  defaultConfig { applicationId 'com.jachimovic.books'; minSdk 26; targetSdk 34; versionCode 100; versionName '1.0' }
+  defaultConfig { applicationId 'com.jachimovic.books'; minSdk 26; targetSdk 34; versionCode 110; versionName '1.1' }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies { implementation 'com.tom-roush:pdfbox-android:2.0.27.0' }
+android { packaging { resources { excludes += ['META-INF/DEPENDENCIES'] } } }
