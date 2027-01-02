@@ -31,7 +31,7 @@ public class PlayerService extends Service{
   if(book==null){stopSelf();return START_NOT_STICKY;}refresh();return START_NOT_STICKY;
  }
  void open(String id)throws Exception{
-  BookStore.Book next=BookStore.get(this,id);if(next==null){fail("Книга не найдена");return;}pause();releasePlayer();if(tts!=null)tts.stop();generation++;playing=false;loading=false;wantPlay=false;error="";book=next;index=BookStore.pos(this,id);parts=Collections.emptyList();BookStore.p(this).edit().putString("last",id).apply();
+  BookStore.Book next=BookStore.get(this,id);if(next==null||next.kind.equals("link")){fail("Книга недоступна в локальном плеере");return;}pause();releasePlayer();if(tts!=null)tts.stop();generation++;playing=false;loading=false;wantPlay=false;error="";book=next;index=BookStore.pos(this,id);parts=Collections.emptyList();BookStore.p(this).edit().putString("last",id).apply();
   if(book.kind.equals("audio")){prepareAudio();}else{loading=true;wantPlay=true;final String expected=id;new Thread(()->{try{List<String> loaded=BookStore.chunks(this,next);h.post(()->{if(book==null||!book.id.equals(expected)||!loading)return;parts=loaded;index=Math.min(index,Math.max(0,parts.size()-1));loading=false;if(wantPlay)initTts();else refresh();});}catch(Exception e){h.post(()->{if(book!=null&&book.id.equals(expected))fail(e.getMessage()==null?"Не удалось открыть текст":e.getMessage());});}}).start();}
  }
  void prepareAudio()throws Exception{

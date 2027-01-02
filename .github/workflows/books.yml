@@ -19,8 +19,9 @@ jobs:
           gradle-version: '8.9'
       - run: |
           mkdir -p /tmp/books-tests
-          javac -d /tmp/books-tests android-books/app/src/main/java/com/jachimovic/books/BookText.java android-books/BookTextTest.java
+          javac -d /tmp/books-tests android-books/app/src/main/java/com/jachimovic/books/BookText.java android-books/BookTextTest.java android-books/app/src/main/java/com/jachimovic/books/VkLinks.java android-books/VkLinksTest.java
           java -cp /tmp/books-tests com.jachimovic.books.BookTextTest
+          java -cp /tmp/books-tests com.jachimovic.books.VkLinksTest
       - run: gradle -p android-books :app:assembleRelease
       - name: Prepare APK and signing tools
         run: |
